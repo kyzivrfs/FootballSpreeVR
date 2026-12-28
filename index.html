@@ -8,16 +8,17 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main id="launcher" aria-label="Football Spree VR launcher">
-    <div class="brand-mark">FS<span>VR</span></div>
+  <main id="launcher" aria-label="Football Spree VR loading screen">
+    <div class="brand-mark">FOOTBALL <span>SPREE VR</span></div>
     <section class="launch-copy">
-      <p class="eyebrow">THE STADIUM IS YOURS</p>
-      <h1>FOOTBALL<br><span>SPREE</span></h1>
-      <p class="tagline">STEP ONTO THE PITCH.</p>
-      <div id="vr-button"></div>
-      <p id="status" role="status" aria-live="polite">Preparing your stadium…</p>
+      <p class="eyebrow">WELCOME TO THE PITCH</p>
+      <h1>PREPARING<br><span>YOUR STADIUM</span></h1>
+      <p class="tagline">LOADING YOUR VR FOOTBALL EXPERIENCE</p>
+      <div class="loading-track" aria-hidden="true"><span></span></div>
+      <div id="vr-button" aria-label="Enter immersive VR"></div>
+      <p id="status" role="status" aria-live="polite">Loading stadium, player models and football physics…</p>
     </section>
-    <div class="corner-label">IMMERSIVE MATCH EXPERIENCE</div>
+    <div class="corner-label">FOOTBALL SPREE • IMMERSIVE VR</div>
   </main>
   <script>
     (function () {
