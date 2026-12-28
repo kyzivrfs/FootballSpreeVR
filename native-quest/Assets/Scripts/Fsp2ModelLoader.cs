@@ -30,7 +30,9 @@ namespace FootballSpree.NativeQuest
                     if (magic != "FSP2") throw new InvalidDataException("Unknown FSP model format.");
                     var partCount = reader.ReadUInt16();
                     var root = new GameObject("FSP2 " + label + " model");
-                    var material = new Material(Shader.Find("Standard"));
+                    var modelShader = Shader.Find("FootballSpree/VertexColor");
+                    if (modelShader == null) modelShader = Shader.Find("Standard");
+                    var material = new Material(modelShader);
                     material.color = Color.white;
                     material.enableInstancing = true;
 
