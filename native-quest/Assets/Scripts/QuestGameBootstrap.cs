@@ -12,6 +12,7 @@ namespace FootballSpree.NativeQuest
         private readonly List<XRNodeState> _nodes = new List<XRNodeState>();
         private InputDevice _left, _right;
         private Transform _head;
+        private Transform _rig;
         private Transform _leftFoot, _rightFoot;
         private Rigidbody _ballBody;
         private Vector3 _leftPrevious, _rightPrevious;
@@ -64,6 +65,7 @@ namespace FootballSpree.NativeQuest
             BuildStands();
 
             var rig = new GameObject("XR Player Rig");
+            _rig = rig.transform;
             _head = new GameObject("Tracked Head").transform;
             _head.SetParent(rig.transform, false);
             var camera = _head.gameObject.AddComponent<Camera>();
@@ -172,6 +174,7 @@ namespace FootballSpree.NativeQuest
             foot.name = label;
             foot.transform.localScale = new Vector3(.14f, .09f, .27f);
             foot.GetComponent<Renderer>().material = MakeMaterial(new Color(.04f, .055f, .075f));
+            foot.GetComponent<Renderer>().enabled = false;
             return foot.transform;
         }
 
@@ -200,12 +203,44 @@ namespace FootballSpree.NativeQuest
 
         private IEnumerator LoadEmbeddedModels()
         {
-            yield return LoadModelFile("model-keeper-data.js", "keeper", new Vector3(0f, 0f, -25.2f), Quaternion.identity, null);
-            yield return LoadModelFile("model-player-head.js", "player", Vector3.zero, Quaternion.identity, null);
-            yield return LoadModelFile("model-player-data.js", "player-tail", Vector3.zero, Quaternion.identity, null);
+            string keeperData = null;
+            yield return LoadPackedText("model-keeper-data.js", value => keeperData = value);
+            if (!string.IsNullOrEmpty(keeperData))
+            {
+                var keeperMatch = System.Text.RegularExpressions.Regex.Match(keeperData, "=\\s*\\"([^\\"]+)\\"");
+                if (keeperMatch.Success)
+                {
+                    var keeper = Fsp2ModelLoader.Decode(keeperMatch.Groups[1].Value, "keeper");
+                    if (keeper != null)
+                    {
+                        keeper.name = "Football Spree Original Goalkeeper Model";
+                        keeper.transform.position = new Vector3(0f, 0f, -25.2f);
+                    }
+                }
+            }
+
+            string playerHead = null, playerTail = null;
+            yield return LoadPackedText("model-player-head.js", value => playerHead = value);
+            yield return LoadPackedText("model-player-data.js", value => playerTail = value);
+            if (!string.IsNullOrEmpty(playerHead) && !string.IsNullOrEmpty(playerTail))
+            {
+                var headMatch = System.Text.RegularExpressions.Regex.Match(playerHead, "=\\s*\\"([^\\"]+)\\"");
+                var tailMatch = System.Text.RegularExpressions.Regex.Match(playerTail, "=\\s*\\"([^\\"]+)\\"");
+                if (headMatch.Success && tailMatch.Success)
+                {
+                    var player = Fsp2ModelLoader.Decode(headMatch.Groups[1].Value + tailMatch.Groups[1].Value, "player legs");
+                    if (player != null)
+                    {
+                        player.name = "Football Spree Original First-Person Legs";
+                        player.transform.SetParent(_rig, false);
+                        player.transform.localPosition = new Vector3(0f, -.82f, .12f);
+                        player.transform.localRotation = Quaternion.identity;
+                    }
+                }
+            }
         }
 
-        private IEnumerator LoadModelFile(string filename, string kind, Vector3 position, Quaternion rotation, Transform parent)
+        private IEnumerator LoadPackedText(string filename, System.Action<string> completed)
         {
             var uri = System.IO.Path.Combine(Application.streamingAssetsPath, filename);
             using (var request = UnityWebRequest.Get(uri))
@@ -213,23 +248,10 @@ namespace FootballSpree.NativeQuest
                 yield return request.SendWebRequest();
                 if (request.result != UnityWebRequest.Result.Success)
                 {
-                    Debug.LogWarning("Could not load embedded " + kind + " mesh data: " + request.error);
-                    yield break;
+                    Debug.LogWarning("Could not load embedded model file " + filename + ": " + request.error);
+                    completed(null);
                 }
-                var packedText = request.downloadHandler.text;
-                var match = System.Text.RegularExpressions.Regex.Match(packedText, "=\\s*\\"([^\\"]+)\\"");
-                if (!match.Success)
-                {
-                    Debug.LogWarning("Embedded mesh data was not found in " + filename);
-                    yield break;
-                }
-                var model = Fsp2ModelLoader.Decode(match.Groups[1].Value, kind);
-                if (model == null) yield break;
-                model.transform.position = position;
-                model.transform.rotation = rotation;
-                if (parent != null) model.transform.SetParent(parent, true);
-                if (kind == "keeper") model.name = "Football Spree Original Goalkeeper Model";
-                else model.name = "Football Spree Original Player Legs Model";
+                else completed(request.downloadHandler.text);
             }
         }
 
