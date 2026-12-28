@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#06130f">
   <title>Football Spree VR</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main id="launcher">
-    <h1>FOOTBALL SPREE</h1>
-    <p>Put on your headset, then enter the VR stadium.</p>
-    <p class="hint">This is a VR-only WebXR prototype. A compatible headset and HTTPS hosting are required.</p>
-    <div id="vr-button"></div>
-    <p id="status">Checking WebXR support…</p>
+  <main id="launcher" aria-label="Football Spree VR launcher">
+    <div class="brand-mark">FS<span>VR</span></div>
+    <section class="launch-copy">
+      <p class="eyebrow">THE STADIUM IS YOURS</p>
+      <h1>FOOTBALL<br><span>SPREE</span></h1>
+      <p class="tagline">STEP ONTO THE PITCH.</p>
+      <div id="vr-button"></div>
+      <p id="status" role="status" aria-live="polite">Preparing your stadium…</p>
+    </section>
+    <div class="corner-label">IMMERSIVE MATCH EXPERIENCE</div>
   </main>
   <script type="module" src="./src/main.js"></script>
 </body>
