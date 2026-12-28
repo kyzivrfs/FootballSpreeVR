@@ -1,6 +1,5 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 
 const status=document.querySelector('#status'),host=document.querySelector('#vr-button');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x82b6d5);scene.fog=new THREE.Fog(0x82b6d5,48,130);
@@ -16,9 +15,58 @@ for(const side of [-1,1])for(let row=0;row<6;row++){const s=new THREE.Mesh(new T
 for(const side of [-1,1])for(let row=0;row<6;row++){const s=new THREE.Mesh(new THREE.BoxGeometry(2.3,1.05,62),mat(row%2?0x173a72:0x24518e));s.position.set(side*(22+row*1.35),1+row*.72,0);scene.add(s);}
 const ballGroup=new THREE.Group();scene.add(ballGroup);const ball=new THREE.Mesh(new THREE.SphereGeometry(.22,32,24),mat(0xffffff,.32));ball.castShadow=true;ballGroup.add(ball);const ballVelocity=new THREE.Vector3(),ballSpin=new THREE.Vector3();
 const ballMark=new THREE.Mesh(new THREE.CircleGeometry(.24,24),new THREE.MeshBasicMaterial({color:0x101010,transparent:true,opacity:.16}));ballMark.rotation.x=-Math.PI/2;ballMark.position.y=.025;scene.add(ballMark);
-const loader=new GLTFLoader();
-function fallbackPlayer(parent,keeper=false){const group=new THREE.Group();parent.add(group);const skin=mat(0xb98260),shirt=mat(keeper?0xffd329:0x36a9ff),shorts=mat(0x202a42);const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.65,4,10),shirt);torso.position.y=1.15;group.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(.22,20,16),skin);head.position.y=1.9;group.add(head);for(const x of [-.4,.4]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.11,.55,4,8),shirt);arm.position.set(x,1.2,0);arm.rotation.z=-x*.5;group.add(arm);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.55,4,8),shorts);leg.position.set(x*.55,.43,0);group.add(leg);}return group;}
-function loadAvatar(path,parent,keeper=false){const fallback=fallbackPlayer(parent,keeper);loader.load(path,g=>{parent.remove(fallback);const model=g.scene;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());model.scale.setScalar(1.9/Math.max(size.y,.01));const b=new THREE.Box3().setFromObject(model);model.position.y=-b.min.y;parent.add(model);},undefined,()=>{});return fallback;}
+// Self-contained procedural avatars: no external GLB files are required.
+function playerBadge(parent){
+  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const g=c.getContext('2d');
+  g.clearRect(0,0,256,256);
+  g.fillStyle='#102b52';g.strokeStyle='#f5cf52';g.lineWidth=12;
+  g.beginPath();g.moveTo(128,16);g.lineTo(224,54);g.lineTo(210,176);g.lineTo(128,238);g.lineTo(46,176);g.lineTo(32,54);g.closePath();g.fill();g.stroke();
+  g.fillStyle='#f5cf52';g.beginPath();g.moveTo(76,110);g.lineTo(91,62);g.lineTo(123,91);g.lineTo(155,62);g.lineTo(180,110);g.lineTo(168,132);g.lineTo(88,132);g.closePath();g.fill();
+  g.fillStyle='#ffffff';g.font='bold 22px Arial';g.textAlign='center';g.fillText('FOOTBALL',128,164);g.fillText('SPREE',128,190);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.17,.19),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+  badge.position.set(.145,1.34,-.318);badge.rotation.y=Math.PI;parent.add(badge);
+}
+function makeAvatar(parent,keeper=false){
+  const group=new THREE.Group();parent.add(group);
+  const skin=mat(0xb98260),shirt=mat(keeper?0xffc928:0x168be0),shorts=mat(keeper?0x202b3d:0x18283d),socks=mat(keeper?0xf1f1e9:0xe9edf5),glove=mat(keeper?0xf4f4f4:0x242a33),hair=mat(0x25201d),bootMaterial=mat(0x171717);
+  const add=(geometry,material,x,y,z,rx=0,ry=0,rz=0)=>{const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;};
+  // Upper body, neck and head.
+  add(new THREE.CapsuleGeometry(.29,.63,6,14),shirt,0,1.16,0);
+  add(new THREE.CylinderGeometry(.085,.09,.16,12),skin,0,1.62,0);
+  add(new THREE.SphereGeometry(.215,24,18),skin,0,1.89,0);
+  add(new THREE.SphereGeometry(.22,18,12,0,Math.PI*2,0,Math.PI*.48),hair,0,1.96,.012);
+  // Shorts and two articulated-looking legs.
+  add(new THREE.BoxGeometry(.53,.25,.31),shorts,0,.72,0);
+  for(const x of [-.16,.16]){
+    add(new THREE.CapsuleGeometry(.115,.48,5,10),shorts,x,.43,0,-.06,0,x*.12);
+    add(new THREE.CylinderGeometry(.095,.105,.27,12),socks,x,.205,-.005);
+    add(new THREE.BoxGeometry(.18,.12,.34),bootMaterial,x,.105,-.105);
+    add(new THREE.BoxGeometry(.19,.035,.22),mat(0x343a42),x,.055,-.12);
+  }
+  // Arms: goalkeeper has a wider ready stance and visible gloves.
+  for(const side of [-1,1]){
+    const armX=side*(keeper?.43:.39), armZ=keeper?-.015:0;
+    add(new THREE.CapsuleGeometry(.095,.48,5,10),shirt,armX,1.2,armZ,0,0,side*(keeper?-.2:-.12));
+    add(new THREE.SphereGeometry(.105,14,12),skin,side*(keeper?.66:.55),keeper?1.02:1.02,armZ-.015);
+    if(keeper){
+      add(new THREE.CylinderGeometry(.11,.105,.12,12),glove,side*.66,.99,armZ-.015);
+      add(new THREE.BoxGeometry(.17,.16,.09),glove,side*.67,.88,armZ-.04);
+    }
+  }
+  if(!keeper) playerBadge(group);
+  else {
+    // A bright keeper shirt number gives the goalkeeper a distinct identity.
+    const numberCanvas=document.createElement('canvas');numberCanvas.width=128;numberCanvas.height=128;
+    const nctx=numberCanvas.getContext('2d');nctx.fillStyle='#17263c';nctx.font='bold 92px Arial';nctx.textAlign='center';nctx.textBaseline='middle';nctx.fillText('1',64,66);
+    const numberTexture=new THREE.CanvasTexture(numberCanvas);
+    const number=new THREE.Mesh(new THREE.PlaneGeometry(.18,.22),new THREE.MeshBasicMaterial({map:numberTexture,transparent:true,side:THREE.DoubleSide}));
+    number.position.set(0,1.2,-.305);number.rotation.y=Math.PI;group.add(number);
+  }
+  return group;
+}
+function loadAvatar(_path,parent,keeper=false){return makeAvatar(parent,keeper);}
 const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);
 const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 let keeperDive=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
