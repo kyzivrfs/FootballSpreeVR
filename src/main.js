@@ -164,7 +164,7 @@ function updateSnowfall(dt,time){
   position.needsUpdate=true;
 }
 const matchStats={playerGoals:0,keeperGoals:0,keeperSaves:0,shots:0,onTarget:0,targetPoints:0};
-let trainingMode='Free Play',penaltyShots=0,penaltyGoals=0,challengeFinished=false;
+let trainingMode='Free Play',penaltyShots=0,penaltyGoals=0,challengeFinished=false,penaltyShotTimer=0;
 const targetGroup=new THREE.Group();scene.add(targetGroup);
 const targetZones=[];
 function buildTargetZones(){
@@ -487,7 +487,7 @@ function pulseFootHaptics(handedness,intensity=.25){
   }catch(error){/* Haptics are optional on some headsets. */}
 }
 function resolveFootBallContacts(){
-  if(!renderer.xr.isPresenting||menu.visible)return;
+  if(!renderer.xr.isPresenting||menu.visible||(trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5)))return;
   const contactDistance=BALL_RADIUS+.085;
   for(let side=0;side<2;side++){
     const handedness=side===0?'left':'right';
@@ -516,7 +516,7 @@ function resolveFootBallContacts(){
     }
     const power=THREE.MathUtils.clamp(speed*1.55*shotPower,0,18);
     matchStats.shots++;
-    if(trainingMode==='Penalty Challenge'&&!challengeFinished){penaltyShots=Math.min(5,penaltyShots+1);scoreboardStatus='PENALTY '+penaltyShots+'/5';}
+    if(trainingMode==='Penalty Challenge'&&!challengeFinished){penaltyShots=Math.min(5,penaltyShots+1);penaltyShotTimer=8;scoreboardStatus='PENALTY '+penaltyShots+'/5';}
     refreshScoreboard();
     ballVelocity.addScaledVector(direction,power);
     ballVelocity.y+=.10+Math.min(1.1,Math.max(0,history.velocity.y)*.34)+speed*.045;
@@ -533,7 +533,7 @@ function resolveFootBallContacts(){
 function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();}
 function resetTrainingBall(){
   ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);ball.rotation.set(0,0,0);
-  goalResetTimer=0;keeperDive=0;keeper.rotation.set(0,0,0);keeper.position.x=0;
+  goalResetTimer=0;penaltyShotTimer=0;keeperDive=0;keeper.rotation.set(0,0,0);keeper.position.x=0;
   scoreboardStatus=challengeFinished?'CHALLENGE COMPLETE':trainingMode.toUpperCase();refreshScoreboard();
 }
 function setTrainingMode(mode){
@@ -851,6 +851,17 @@ function animate(now){
     updateKeeper(dt,previousBallPosition);
   }else{
     updateKeeper(dt,ball.position.clone());
+  }
+  if(trainingMode==='Penalty Challenge'&&penaltyShotTimer>0&&goalResetTimer<=0){
+    penaltyShotTimer=Math.max(0,penaltyShotTimer-dt);
+    if(penaltyShotTimer===0){
+      if(penaltyShots>=5){
+        challengeFinished=true;scoreboardStatus='CHALLENGE COMPLETE';refreshScoreboard();
+        goalBanner.show('DRILL COMPLETE',penaltyGoals+' / 5 PENALTIES SCORED');
+      }else{
+        resetTrainingBall();goalBanner.show('NEXT PENALTY',(5-penaltyShots)+' SHOTS LEFT');
+      }
+    }
   }
   if(goalBanner.mesh.visible){
     goalBanner.mesh.userData.timer=Math.max(0,(goalBanner.mesh.userData.timer||0)-dt);
