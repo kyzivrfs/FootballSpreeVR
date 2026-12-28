@@ -249,55 +249,6 @@ createEmbeddedModel('keeper',THREE).then(model=>{
 let keeperDive=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
-// First-person boots are visual proxies only; no body/foot tracking is used.
-const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
-const virtualFeet=[],footKickTimers=[0,0],importedPlayerLegMeshes=[];
-function createVirtualFoot(x){
-  // Empty attachment point: only the original GLB lower-leg meshes are added here.
-  const foot=new THREE.Group();
-  foot.position.x=x;
-  firstPersonFeet.add(foot);
-  return foot;
-}
-virtualFeet.push(createVirtualFoot(-.19),createVirtualFoot(.19));
-function applyImportedBootStyle(){
-  const target=new THREE.Color(bootColors[bootStyle]);
-  for(const mesh of importedPlayerLegMeshes){
-    const positions=mesh.geometry.getAttribute('position');
-    const colors=mesh.geometry.getAttribute('color');
-    if(!positions||!colors)continue;
-    if(!mesh.userData.originalColors)mesh.userData.originalColors=colors.array.slice();
-    const original=mesh.userData.originalColors;
-    for(let i=0;i<positions.count;i++){
-      if(positions.getY(i)<.12){
-        const luminance=(original[i*4]+original[i*4+1]+original[i*4+2])/765;
-        const shade=.48+luminance*.52;
-        colors.setXYZ(i,target.r*shade,target.g*shade,target.b*shade);
-      }else{
-        colors.setXYZ(i,original[i*4]/255,original[i*4+1]/255,original[i*4+2]/255);
-      }
-    }
-    colors.needsUpdate=true;
-  }
-}
-createEmbeddedModel('player',THREE).then(model=>{
-  const bySide=[[],[]];
-  for(const mesh of model.children){
-    mesh.geometry.computeBoundingBox();
-    const bounds=mesh.geometry.boundingBox;
-    const centre=(bounds.min.x+bounds.max.x)*.5;
-    const side=mesh.name.startsWith('LeftLowerLegMesh')?0:mesh.name.startsWith('RightLowerLegMesh')?1:-1;
-    if(side<0)continue;
-    mesh.geometry.translate(-centre,0,0);
-    mesh.geometry.rotateY(Math.PI);
-    bySide[side].push(mesh);
-    importedPlayerLegMeshes.push(mesh);
-  }
-  if(!bySide[0].length||!bySide[1].length)throw new Error('Player model did not contain both lower legs.');
-  bySide.forEach((parts,side)=>parts.forEach(mesh=>virtualFeet[side].add(mesh)));
-  applyImportedBootStyle();
-}).catch(error=>{console.error('Original player leg model failed to load.',error);status.textContent='Could not load your original player legs: '+error.message;});
-
 let locomotionAmount=0;
 const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
 const virtualFeet=[],importedPlayerLegMeshes=[];
