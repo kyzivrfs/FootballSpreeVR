@@ -287,7 +287,7 @@ function pollLocomotion(session,dt){
   if(Math.abs(turn.x)>.72&&turnCooldown<=0){
     const view=renderer.xr.getCamera(camera),viewerPosition=new THREE.Vector3();
     view.getWorldPosition(viewerPosition);
-    const angle=Math.sign(turn.x)*Math.PI/6;
+    const angle=-Math.sign(turn.x)*Math.PI/6;
     const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle);
     const rotatedViewer=viewerPosition.clone().applyQuaternion(rotation);
     const origin=viewerPosition.clone().sub(rotatedViewer);
