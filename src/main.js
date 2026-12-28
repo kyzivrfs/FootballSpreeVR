@@ -15,81 +15,183 @@ for(const side of [-1,1])for(let row=0;row<6;row++){const s=new THREE.Mesh(new T
 for(const side of [-1,1])for(let row=0;row<6;row++){const s=new THREE.Mesh(new THREE.BoxGeometry(2.3,1.05,62),mat(row%2?0x173a72:0x24518e));s.position.set(side*(22+row*1.35),1+row*.72,0);scene.add(s);}
 const ballGroup=new THREE.Group();scene.add(ballGroup);const ball=new THREE.Mesh(new THREE.SphereGeometry(.22,32,24),mat(0xffffff,.32));ball.castShadow=true;ballGroup.add(ball);const ballVelocity=new THREE.Vector3(),ballSpin=new THREE.Vector3();
 const ballMark=new THREE.Mesh(new THREE.CircleGeometry(.24,24),new THREE.MeshBasicMaterial({color:0x101010,transparent:true,opacity:.16}));ballMark.rotation.x=-Math.PI/2;ballMark.position.y=.025;scene.add(ballMark);
-// Self-contained procedural avatars: no external GLB files are required.
+// Built-in footballer and goalkeeper models, with detailed kit and faces.
+function addAvatarMesh(parent,geometry,material,x,y,z,rx=0,ry=0,rz=0){
+  const mesh=new THREE.Mesh(geometry,material);
+  mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz);
+  mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+function avatarLimb(parent,a,b,radius,material){
+  const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b),delta=end.clone().sub(start);
+  const length=delta.length();
+  const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,Math.max(.02,length-radius*2),7,14),material);
+  mesh.position.copy(start).add(end).multiplyScalar(.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+  mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
 function playerBadge(parent){
-  const c=document.createElement('canvas');c.width=256;c.height=256;
-  const g=c.getContext('2d');
-  g.clearRect(0,0,256,256);
-  g.fillStyle='#102b52';g.strokeStyle='#f5cf52';g.lineWidth=12;
-  g.beginPath();g.moveTo(128,16);g.lineTo(224,54);g.lineTo(210,176);g.lineTo(128,238);g.lineTo(46,176);g.lineTo(32,54);g.closePath();g.fill();g.stroke();
-  g.fillStyle='#f5cf52';g.beginPath();g.moveTo(76,110);g.lineTo(91,62);g.lineTo(123,91);g.lineTo(155,62);g.lineTo(180,110);g.lineTo(168,132);g.lineTo(88,132);g.closePath();g.fill();
-  g.fillStyle='#ffffff';g.font='bold 22px Arial';g.textAlign='center';g.fillText('FOOTBALL',128,164);g.fillText('SPREE',128,190);
-  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
-  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.17,.19),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
-  badge.position.set(.145,1.34,-.318);badge.rotation.y=Math.PI;parent.add(badge);
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
+  const g=canvas.getContext('2d');
+  g.fillStyle='#10264a';g.strokeStyle='#f3ca55';g.lineWidth=12;
+  g.beginPath();g.moveTo(128,14);g.lineTo(224,54);g.lineTo(210,174);g.lineTo(128,239);g.lineTo(46,174);g.lineTo(32,54);g.closePath();g.fill();g.stroke();
+  g.fillStyle='#f3ca55';g.beginPath();g.moveTo(68,117);g.lineTo(82,69);g.lineTo(112,96);g.lineTo(128,53);g.lineTo(144,96);g.lineTo(174,69);g.lineTo(188,117);g.lineTo(169,137);g.lineTo(87,137);g.closePath();g.fill();
+  g.fillStyle='#fff';g.font='bold 24px Arial';g.textAlign='center';g.fillText('FOOTBALL',128,168);g.fillText('SPREE',128,195);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.19,.205),new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+  badge.position.set(.155,1.26,-.337);badge.rotation.y=Math.PI;parent.add(badge);
 }
 function makeAvatar(parent,keeper=false){
   const group=new THREE.Group();parent.add(group);
-  const skin=mat(0xb98260),shirt=mat(keeper?0xffc928:0x168be0),shorts=mat(keeper?0x202b3d:0x18283d),socks=mat(keeper?0xf1f1e9:0xe9edf5),glove=mat(keeper?0xf4f4f4:0x242a33),hair=mat(0x25201d),bootMaterial=mat(0x171717);
-  const add=(geometry,material,x,y,z,rx=0,ry=0,rz=0)=>{const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;};
-  // Upper body, neck and head.
-  add(new THREE.CapsuleGeometry(.29,.63,6,14),shirt,0,1.16,0);
-  add(new THREE.CylinderGeometry(.085,.09,.16,12),skin,0,1.62,0);
-  add(new THREE.SphereGeometry(.215,24,18),skin,0,1.89,0);
-  add(new THREE.SphereGeometry(.22,18,12,0,Math.PI*2,0,Math.PI*.48),hair,0,1.96,.012);
-  // Shorts and two articulated-looking legs.
-  add(new THREE.BoxGeometry(.53,.25,.31),shorts,0,.72,0);
-  for(const x of [-.16,.16]){
-    add(new THREE.CapsuleGeometry(.115,.48,5,10),shorts,x,.43,0,-.06,0,x*.12);
-    add(new THREE.CylinderGeometry(.095,.105,.27,12),socks,x,.205,-.005);
-    add(new THREE.BoxGeometry(.18,.12,.34),bootMaterial,x,.105,-.105);
-    add(new THREE.BoxGeometry(.19,.035,.22),mat(0x343a42),x,.055,-.12);
-  }
-  // Arms: goalkeeper has a wider ready stance and visible gloves.
+  const skin=mat(0xb98260,.68),skinShadow=mat(0x86583e),shirt=mat(keeper?0xf1c62e:0x0879cf,.72);
+  const shirtLight=mat(keeper?0xffe36b:0x35b9f5,.66),shorts=mat(keeper?0x202c40:0x172b49,.78);
+  const trim=mat(keeper?0x202c40:0xf3cc58,.6),sock=mat(keeper?0xf2f1e9:0xeaf1fa,.8);
+  const bootMat=mat(0x151923,.52),soleMat=mat(0x292e38,.8),hair=mat(0x241d1a,.95);
+  const glove=mat(keeper?0xf5f4e9:0x282c35,.7),eyeWhite=mat(0xffffff,.4),eyeDark=mat(0x22202a,.45);
+  // Tailored shirt body with a shaped waist, chest and shoulders.
+  const torsoProfile=[
+    new THREE.Vector2(.23,0),new THREE.Vector2(.275,.035),new THREE.Vector2(.30,.16),
+    new THREE.Vector2(.325,.39),new THREE.Vector2(.35,.54),new THREE.Vector2(.29,.66),
+    new THREE.Vector2(.16,.70),new THREE.Vector2(0,.70)
+  ];
+  const torso=new THREE.Mesh(new THREE.LatheGeometry(torsoProfile,32),shirt);
+  torso.position.y=.79;torso.castShadow=true;torso.receiveShadow=true;group.add(torso);
+  // Collar and shoulder piping.
+  addAvatarMesh(group,new THREE.TorusGeometry(.115,.025,8,28),trim,0,1.485,0,Math.PI/2,0,0);
   for(const side of [-1,1]){
-    const armX=side*(keeper?.43:.39), armZ=keeper?-.015:0;
-    add(new THREE.CapsuleGeometry(.095,.48,5,10),shirt,armX,1.2,armZ,0,0,side*(keeper?-.2:-.12));
-    add(new THREE.SphereGeometry(.105,14,12),skin,side*(keeper?.66:.55),keeper?1.02:1.02,armZ-.015);
+    addAvatarMesh(group,new THREE.BoxGeometry(.055,.47,.025),trim,side*.285,1.18,-.176,0,0,side*-.04);
+    addAvatarMesh(group,new THREE.SphereGeometry(.13,16,12),shirtLight,side*.31,1.40,0);
+  }
+  // Head, hairline, ears and a readable face facing the goal (-Z).
+  addAvatarMesh(group,new THREE.CylinderGeometry(.075,.085,.13,16),skin,0,1.51,0);
+  addAvatarMesh(group,new THREE.SphereGeometry(.215,28,22),skin,0,1.77,0);
+  addAvatarMesh(group,new THREE.SphereGeometry(.224,28,18,0,Math.PI*2,0,Math.PI*.52),hair,0,1.825,.012);
+  for(const side of [-1,1]){
+    addAvatarMesh(group,new THREE.SphereGeometry(.042,12,10),skin,side*.211,1.77,0);
+    addAvatarMesh(group,new THREE.SphereGeometry(.027,12,10),eyeWhite,side*.077,1.79,-.194);
+    addAvatarMesh(group,new THREE.SphereGeometry(.013,10,8),eyeDark,side*.077,1.79,-.218);
+    addAvatarMesh(group,new THREE.BoxGeometry(.07,.014,.018),hair,side*.077,1.835,-.196,0,0,side*-.08);
+  }
+  addAvatarMesh(group,new THREE.SphereGeometry(.033,12,10),skin,0,1.735,-.216);
+  addAvatarMesh(group,new THREE.BoxGeometry(.075,.012,.014),skinShadow,0,1.68,-.207);
+  // Shorts, shaped legs, socks and boots.
+  addAvatarMesh(group,new THREE.CylinderGeometry(.27,.255,.24,24),shorts,0,.72,0);
+  addAvatarMesh(group,new THREE.TorusGeometry(.255,.018,8,28),trim,0,.835,0,0,0,0);
+  for(const side of [-1,1]){
+    const hip=side*.155,knee=side*.17,ankle=side*.185;
+    avatarLimb(group,[hip,.65,0],[knee,.36,-.005],.105,shorts);
+    avatarLimb(group,[knee,.36,-.005],[ankle,.135,-.015],.082,sock);
+    addAvatarMesh(group,new THREE.TorusGeometry(.083,.012,6,18),trim,ankle,.32,-.005,Math.PI/2,0,0);
     if(keeper){
-      add(new THREE.CylinderGeometry(.11,.105,.12,12),glove,side*.66,.99,armZ-.015);
-      add(new THREE.BoxGeometry(.17,.16,.09),glove,side*.67,.88,armZ-.04);
+      addAvatarMesh(group,new THREE.BoxGeometry(.205,.105,.34),bootMat,ankle,.085,-.075);
+      addAvatarMesh(group,new THREE.BoxGeometry(.208,.025,.34),soleMat,ankle,.037,-.075);
     }
   }
-  if(!keeper) playerBadge(group);
-  else {
-    // A bright keeper shirt number gives the goalkeeper a distinct identity.
+  // Separate upper arms and forearms give the kit a natural silhouette.
+  for(const side of [-1,1]){
+    avatarLimb(group,[side*.31,1.39,0],[side*.405,1.12,-.01],.092,shirt);
+    avatarLimb(group,[side*.405,1.12,-.01],[side*.435,.91,-.035],.075,skin);
+    addAvatarMesh(group,new THREE.SphereGeometry(.079,14,12),skin,side*.435,.91,-.035);
+    if(keeper){
+      addAvatarMesh(group,new THREE.BoxGeometry(.19,.20,.105),glove,side*.445,.82,-.07);
+      for(let finger=0;finger<4;finger++){
+        addAvatarMesh(group,new THREE.CapsuleGeometry(.022,.105,4,8),glove,side*.445+(finger-1.5)*.043,.69,-.072);
+      }
+      addAvatarMesh(group,new THREE.CylinderGeometry(.085,.09,.075,16),trim,side*.445,.94,-.035);
+    } else {
+      addAvatarMesh(group,new THREE.SphereGeometry(.075,14,12),skin,side*.435,.85,-.035);
+      addAvatarMesh(group,new THREE.CylinderGeometry(.095,.09,.06,16),shirtLight,side*.405,1.13,-.01);
+    }
+  }
+  if(keeper){
     const numberCanvas=document.createElement('canvas');numberCanvas.width=128;numberCanvas.height=128;
-    const nctx=numberCanvas.getContext('2d');nctx.fillStyle='#17263c';nctx.font='bold 92px Arial';nctx.textAlign='center';nctx.textBaseline='middle';nctx.fillText('1',64,66);
+    const n=numberCanvas.getContext('2d');n.fillStyle='#17263c';n.font='bold 100px Arial';n.textAlign='center';n.textBaseline='middle';n.fillText('1',64,65);
     const numberTexture=new THREE.CanvasTexture(numberCanvas);
-    const number=new THREE.Mesh(new THREE.PlaneGeometry(.18,.22),new THREE.MeshBasicMaterial({map:numberTexture,transparent:true,side:THREE.DoubleSide}));
-    number.position.set(0,1.2,-.305);number.rotation.y=Math.PI;group.add(number);
+    const number=new THREE.Mesh(new THREE.PlaneGeometry(.19,.23),new THREE.MeshBasicMaterial({map:numberTexture,transparent:true,side:THREE.DoubleSide}));
+    number.position.set(0,1.20,-.333);number.rotation.y=Math.PI;group.add(number);
+    // Contrasting side panels and keeper badge.
+    addAvatarMesh(group,new THREE.BoxGeometry(.035,.52,.025),trim,-.30,1.16,-.16);
+    addAvatarMesh(group,new THREE.BoxGeometry(.035,.52,.025),trim,.30,1.16,-.16);
+  } else {
+    playerBadge(group);
   }
   return group;
 }
 function loadAvatar(_path,parent,keeper=false){return makeAvatar(parent,keeper);}
-const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);
-const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
+const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);
+const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);
+const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);
+loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 let keeperDive=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
-const boots=new THREE.Group();player.add(boots);for(const x of [-.16,.16]){const b=new THREE.Mesh(new THREE.BoxGeometry(.17,.11,.32),mat(bootColors[bootStyle]));b.position.set(x,.09,-.08);boots.add(b);}
+const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
 function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach(b=>b.material.color.setHex(bootColors[bootStyle]));}
 const menuCanvas=document.createElement('canvas');menuCanvas.width=1024;menuCanvas.height=768;const ctx=menuCanvas.getContext('2d'),menuTexture=new THREE.CanvasTexture(menuCanvas);
 const menu=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.02),new THREE.MeshBasicMaterial({map:menuTexture,transparent:true,side:THREE.DoubleSide}));menu.visible=false;scene.add(menu);
 let menuPage='main',menuItems=[];
 function drawMenu(){ctx.clearRect(0,0,1024,768);ctx.fillStyle='rgba(5,18,31,.97)';ctx.fillRect(0,0,1024,768);ctx.strokeStyle='#49e2a0';ctx.lineWidth=8;ctx.strokeRect(10,10,1004,748);ctx.fillStyle='#fff';ctx.font='bold 64px sans-serif';ctx.fillText('FOOTBALL SPREE',55,95);ctx.fillStyle='#91f5c8';ctx.font='30px sans-serif';ctx.fillText(menuPage==='main'?'PAUSE MENU':menuPage.toUpperCase(),58,145);
 let options=menuPage==='main'?['Return to Game','Choose Map','Recalibrate','Change Boots','Settings','Credits']:menuPage==='maps'?['Training Ground','Academy Stadium','City Stadium','Indoor Futsal','Back']:menuPage==='boots'?['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots','Back']:menuPage==='settings'?['Shot Power: '+shotPower.toFixed(1)+'x','Spin Assist: '+(spinAssist?'ON':'OFF'),'Keeper Skill: '+['Easy','Normal','Hard'][keeperSkill],'Comfort Vignette: '+(comfortVignette?'ON':'OFF'),'Back']:['Football Spree','WebXR VR prototype','No body tracking mode','Back'];
-menuItems=[];options.forEach((label,i)=>{const y=175+i*82;ctx.fillStyle='#143d3b';ctx.fillRect(55,y,914,65);ctx.strokeStyle='#4ce5a1';ctx.lineWidth=2;ctx.strokeRect(55,y,914,65);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText(label,82,y+44);menuItems.push({y0:y/768,y1:(y+65)/768,label});});menuTexture.needsUpdate=true;}drawMenu();
+menuItems=[];options.forEach((label,i)=>{const y=175+i*82;ctx.fillStyle='#143d3b';ctx.fillRect(55,y,914,65);ctx.strokeStyle='#4ce5a1';ctx.lineWidth=2;ctx.strokeRect(55,y,914,65);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText(label,82,y+44);menuItems.push({y0:y/768,y1:(y+65)/768,label});});if(menuPage==='main'){ctx.fillStyle='#91f5c8';ctx.font='24px sans-serif';ctx.fillText('LEFT STICK: MOVE     RIGHT STICK: TURN     LEFT STICK CLICK: RUN',55,722);}menuTexture.needsUpdate=true;}drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
 function toggleMenu(){menu.visible=!menu.visible;if(menu.visible){menuPage='main';drawMenu();}}
-async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}ball.position.set(0,.23,1);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
+async async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}ball.position.set(0,.23,1);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
+let activeReferenceSpace=null,turnCooldown=0;
+function readThumbstick(gamepad){
+  if(!gamepad)return {x:0,y:0};
+  const axes=gamepad.axes??[];
+  const useStandard=gamepad.mapping==='xr-standard'&&axes.length>=4;
+  const x=useStandard?axes[2]:(axes.length>=2?axes[0]:0);
+  const y=useStandard?axes[3]:(axes.length>=2?axes[1]:0);
+  const deadzone=.16;
+  const shape=v=>Math.abs(v)<deadzone?0:Math.sign(v)*(Math.abs(v)-deadzone)/(1-deadzone);
+  return {x:shape(x),y:shape(y)};
+}
+function pollLocomotion(session,dt){
+  const left=[...session.inputSources].find(source=>source.handedness==='left'&&source.gamepad);
+  const right=[...session.inputSources].find(source=>source.handedness==='right'&&source.gamepad);
+  const move=readThumbstick(left?.gamepad),turn=readThumbstick(right?.gamepad);
+  let space=renderer.xr.getReferenceSpace()||activeReferenceSpace;
+  if(!space)return;
+  // Right stick: 30-degree snap turns, centred on the headset so the player does not orbit the pitch.
+  if(turnCooldown>0)turnCooldown-=dt;
+  if(Math.abs(turn.x)>.72&&turnCooldown<=0){
+    const view=renderer.xr.getCamera(camera),viewerPosition=new THREE.Vector3();
+    view.getWorldPosition(viewerPosition);
+    const angle=-Math.sign(turn.x)*Math.PI/6;
+    const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle);
+    const rotatedViewer=viewerPosition.clone().applyQuaternion(rotation);
+    const origin=viewerPosition.clone().sub(rotatedViewer);
+    space=space.getOffsetReferenceSpace(new XRRigidTransform(
+      {x:origin.x,y:origin.y,z:origin.z},
+      {x:rotation.x,y:rotation.y,z:rotation.z,w:rotation.w}
+    ));
+    renderer.xr.setReferenceSpace(space);activeReferenceSpace=space;turnCooldown=.24;
+  }
+  // Left stick: smooth head-relative walking. Press the left stick for a faster run.
+  const inputLength=Math.hypot(move.x,move.y);
+  if(inputLength>.001&&!menu.visible){
+    const view=renderer.xr.getCamera(camera),q=new THREE.Quaternion();
+    view.getWorldQuaternion(q);
+    const forward=new THREE.Vector3(0,0,-1).applyQuaternion(q);forward.y=0;forward.normalize();
+    const rightVector=new THREE.Vector3(1,0,0).applyQuaternion(q);rightVector.y=0;rightVector.normalize();
+    const direction=rightVector.multiplyScalar(move.x).addScaledVector(forward,-move.y);
+    if(direction.lengthSq()>1)direction.normalize();
+    const sprint=!!left?.gamepad?.buttons?.[3]?.pressed;
+    const speed=sprint?5.0:2.8;
+    const delta=direction.multiplyScalar(speed*dt);
+    space=(renderer.xr.getReferenceSpace()||space).getOffsetReferenceSpace(
+      new XRRigidTransform({x:-delta.x,y:0,z:-delta.z})
+    );
+    renderer.xr.setReferenceSpace(space);activeReferenceSpace=space;
+  }
+}
 const controllers=[],controllerHistory=new Map();
 for(let i=0;i<2;i++){const c=renderer.xr.getController(i);scene.add(c);const ray=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-5)]),new THREE.LineBasicMaterial({color:0x7dffd0}));c.add(ray);controllers.push(c);controllerHistory.set(c,{pos:new THREE.Vector3(),time:0,velocity:new THREE.Vector3()});c.addEventListener('selectstart',()=>{if(menu.visible){selectMenu(c);return;}kickFromController(c);});}
 function selectMenu(c){const o=new THREE.Vector3();c.getWorldPosition(o);const d=new THREE.Vector3(0,0,-1).applyQuaternion(c.quaternion);const hit=new THREE.Raycaster(o,d,0,10).intersectObject(menu)[0];if(!hit)return;const v=1-hit.uv.y,item=menuItems.find(x=>v>=x.y0&&v<=x.y1);if(!item)return;const label=item.label;if(label==='Return to Game'){menu.visible=false;return;}if(label==='Choose Map'){menuPage='maps';drawMenu();return;}if(label==='Change Boots'){menuPage='boots';drawMenu();return;}if(label==='Settings'){menuPage='settings';drawMenu();return;}if(label==='Credits'){menuPage='credits';drawMenu();return;}if(label==='Back'){menuPage='main';drawMenu();return;}if(label==='Recalibrate'){recalibrate();menu.visible=false;return;}if(menuPage==='maps'){changeMap(label);menuPage='main';drawMenu();return;}if(menuPage==='boots'){setBoots(['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots'].indexOf(label));menuPage='main';drawMenu();return;}if(menuPage==='settings'){if(label.startsWith('Shot Power'))shotPower=shotPower>=2.5?0.5:Math.round((shotPower+.5)*10)/10;if(label.startsWith('Spin Assist'))spinAssist=!spinAssist;if(label.startsWith('Keeper Skill'))keeperSkill=(keeperSkill+1)%3;if(label.startsWith('Comfort Vignette'))comfortVignette=!comfortVignette;drawMenu();}}
 function kickFromController(c){const p=new THREE.Vector3();c.getWorldPosition(p);const delta=ball.position.clone().sub(p);if(delta.length()<1.45){const hist=controllerHistory.get(c),direction=new THREE.Vector3(0,0,-1).applyQuaternion(c.quaternion);const swing=hist?.velocity??new THREE.Vector3();const speed=THREE.MathUtils.clamp(swing.length(),2,14);const power=(5.5+speed*.72)*shotPower;const aim=direction.clone().lerp(delta.clone().normalize(),.28).normalize();ballVelocity.addScaledVector(aim,power);ballVelocity.y=Math.max(ballVelocity.y,2.0+speed*.15);if(spinAssist){ballSpin.add(new THREE.Vector3(-aim.z,0,aim.x).multiplyScalar(speed*.9));}ballVelocity.clampLength(0,28);}}
 let yWasDown=false;
-function pollGamepads(dt){const s=renderer.xr.getSession();if(!s)return;const left=[...s.inputSources].find(x=>x.handedness==='left'&&x.gamepad);if(left){const down=!!left.gamepad.buttons[5]?.pressed;if(down&&!yWasDown)toggleMenu();yWasDown=down;}for(const c of controllers){const h=controllerHistory.get(c),p=new THREE.Vector3();c.getWorldPosition(p);if(h.time>0&&dt>0)h.velocity.copy(p).sub(h.pos).divideScalar(dt).clampLength(0,16);h.pos.copy(p);h.time=performance.now();}}
+function pollGamepads(dt){const s=renderer.xr.getSession();if(!s)return;const left=[...s.inputSources].find(x=>x.handedness==='left'&&x.gamepad);if(left){const down=!!left.gamepad.buttons[5]?.pressed;if(down&&!yWasDown)toggleMenu();yWasDown=down;}pollLocomotion(s,dt);for(const c of controllers){const h=controllerHistory.get(c),p=new THREE.Vector3();c.getWorldPosition(p);if(h.time>0&&dt>0)h.velocity.copy(p).sub(h.pos).divideScalar(dt).clampLength(0,16);h.pos.copy(p);h.time=performance.now();}}
 function updateBall(dt){ballVelocity.y-=9.81*dt;ball.position.addScaledVector(ballVelocity,dt);ball.rotation.x+=ballSpin.x*dt;ball.rotation.y+=ballSpin.y*dt;ball.rotation.z+=ballSpin.z*dt;if(ball.position.y<.22){ball.position.y=.22;if(ballVelocity.y<-.4)ballVelocity.y=-ballVelocity.y*.52;else ballVelocity.y=0;ballVelocity.x*=.985;ballVelocity.z*=.985;ballSpin.multiplyScalar(.94);}if(Math.abs(ball.position.x)>19){ball.position.x=Math.sign(ball.position.x)*19;ballVelocity.x*=-.58;ballSpin.z*=-.65;}if(Math.abs(ball.position.z)>29){ball.position.z=Math.sign(ball.position.z)*29;ballVelocity.z*=-.58;ballSpin.x*=-.65;}const friction=Math.pow(.992,dt*60);ballVelocity.x*=friction;ballVelocity.z*=friction;if(spinAssist){ballVelocity.x+=ballSpin.y*dt*.012;ballVelocity.z-=ballSpin.x*dt*.012;}ballSpin.multiplyScalar(Math.pow(.986,dt*60));ballMark.position.x=ball.position.x;ballMark.position.z=ball.position.z;ballVelocity.clampLength(0,32);}
 let last=performance.now();
 function animate(now){const dt=Math.min((now-last)/1000,.04);last=now;pollGamepads(dt);if(!menu.visible)updateBall(dt);const targetX=THREE.MathUtils.clamp(ball.position.x*.72,-3.15,3.15);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.8+keeperSkill*1.7,dt);if(ball.position.z<-15&&Math.abs(ball.position.x-keeper.position.x)<1.25&&ball.position.y<2.4&&ballVelocity.z<-.1){ballVelocity.z=Math.abs(ballVelocity.z)*(.55+keeperSkill*.12);ballVelocity.x+=(ball.position.x-keeper.position.x)*(.7+keeperSkill*.35);keeperDive=.35;}if(keeperDive>0){keeper.rotation.z=Math.sin(keeperDive/.35*Math.PI)*.5;keeperDive-=dt;}else keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);if(menu.visible){const cam=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera,p=new THREE.Vector3(),q=new THREE.Quaternion();cam.getWorldPosition(p);cam.getWorldQuaternion(q);menu.position.copy(p).add(new THREE.Vector3(0,0,-1.65).applyQuaternion(q));menu.quaternion.copy(q);}renderer.render(scene,camera);}
 renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>status.textContent='VR session active — enjoy the pitch!');
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{activeReferenceSpace=renderer.xr.getReferenceSpace();status.textContent='VR active — left stick moves, right stick turns, click left stick to run, Y opens menu.';});
