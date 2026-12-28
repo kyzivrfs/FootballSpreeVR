@@ -707,66 +707,6 @@ function updateKeeper(dt,previousBallPosition){
   targetX=THREE.MathUtils.clamp(targetX,-3.0,3.0);
   keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.7+keeperSkill*1.6,dt);
 
-  // Sweep the ball's path through a keeper-sized ellipsoid so fast shots cannot tunnel through.
-  if(keeperHitCooldown<=0&&ballVelocity.z<-.12){
-    const centre=new THREE.Vector3(keeper.position.x,.92,keeperZ);
-    const radii=new THREE.Vector3(.72,1.02,.48);
-    const from=new THREE.Vector3(
-      (previousBallPosition.x-centre.x)/radii.x,
-      (previousBallPosition.y-centre.y)/radii.y,
-      (previousBallPosition.z-centre.z)/radii.z
-    );
-    const to=new THREE.Vector3(
-      (ball.position.x-centre.x)/radii.x,
-      (ball.position.y-centre.y)/radii.y,
-      (ball.position.z-centre.z)/radii.z
-    );
-    const segment=to.clone().sub(from);
-    const t=segment.lengthSq()>.000001?THREE.MathUtils.clamp(-from.dot(segment)/segment.lengthSq(),0,1):0;
-    const closest=from.clone().addScaledVector(segment,t);
-    if(closest.lengthSq()<=1.02){
-      const normal=new THREE.Vector3(
-        closest.x/(radii.x*radii.x),
-        closest.y/(radii.y*radii.y),
-        closest.z/(radii.z*radii.z)
-      );
-      if(normal.lengthSq()<.0001)normal.set(0,0,1);
-      normal.normalize();
-      if(normal.z<.15)normal.z=.15;
-      normal.normalize();
-      const impactPoint=previousBallPosition.clone().lerp(ball.position,t);
-      ball.position.copy(impactPoint).addScaledVector(normal,BALL_RADIUS+.035);
-      if(ball.position.y<BALL_RADIUS)ball.position.y=BALL_RADIUS;
-      const incoming=ballVelocity.dot(normal);
-      if(incoming<0)ballVelocity.addScaledVector(normal,-incoming*1.18);
-      ballVelocity.multiplyScalar(.24);
-      ballVelocity.z=Math.max(.65,Math.abs(ballVelocity.z));
-      ballVelocity.y=Math.max(.42,ballVelocity.y);
-      ballSpin.multiplyScalar(.22);
-      ballVelocity.clampLength(0,12);
-      keeperHitCooldown=.34;
-      keeperDive=.4;
-      keeperDiveSide=Math.sign(normal.x)||1;
-    }
-  }
-  if(keeperDive>0){
-    keeper.rotation.z=Math.sin(keeperDive/.4*Math.PI)*keeperDiveSide*.48;
-    keeperDive-=dt;
-  }else{
-    keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);
-  }
-}
-function updateKeeper(dt,previousBallPosition){
-  const keeperZ=keeper.position.z;
-  if(keeperHitCooldown>0)keeperHitCooldown=Math.max(0,keeperHitCooldown-dt);
-  let targetX=ball.position.x*.35;
-  if(ballVelocity.z<-.25){
-    const eta=(keeperZ-ball.position.z)/ballVelocity.z;
-    if(eta>=0&&eta<2.2)targetX=ball.position.x+ballVelocity.x*eta;
-  }
-  targetX=THREE.MathUtils.clamp(targetX,-3.0,3.0);
-  keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.7+keeperSkill*1.6,dt);
-
   if(keeperHitCooldown<=0&&ballVelocity.z<-.12){
     const centre=new THREE.Vector3(keeper.position.x,.92,keeperZ);
     const radii=new THREE.Vector3(.78,1.02,.48);
