@@ -211,7 +211,7 @@ namespace FootballSpree.NativeQuest
             yield return LoadPackedText("model-keeper-data.js", value => keeperData = value);
             if (!string.IsNullOrEmpty(keeperData))
             {
-                var keeperMatch = System.Text.RegularExpressions.Regex.Match(keeperData, "=\\s*\\"([^\\"]+)\\"");
+                var keeperMatch = System.Text.RegularExpressions.Regex.Match(keeperData, @"=\s*""([^""]+)""");
                 if (keeperMatch.Success)
                 {
                     var keeper = Fsp2ModelLoader.Decode(keeperMatch.Groups[1].Value, "keeper");
@@ -228,8 +228,8 @@ namespace FootballSpree.NativeQuest
             yield return LoadPackedText("model-player-data.js", value => playerTail = value);
             if (!string.IsNullOrEmpty(playerHead) && !string.IsNullOrEmpty(playerTail))
             {
-                var headMatch = System.Text.RegularExpressions.Regex.Match(playerHead, "=\\s*\\"([^\\"]+)\\"");
-                var tailMatch = System.Text.RegularExpressions.Regex.Match(playerTail, "=\\s*\\"([^\\"]+)\\"");
+                var headMatch = System.Text.RegularExpressions.Regex.Match(playerHead, @"=\s*""([^""]+)""");
+                var tailMatch = System.Text.RegularExpressions.Regex.Match(playerTail, @"=\s*""([^""]+)""");
                 if (headMatch.Success && tailMatch.Success)
                 {
                     var player = Fsp2ModelLoader.Decode(headMatch.Groups[1].Value + tailMatch.Groups[1].Value, "player legs");
