@@ -23,5 +23,13 @@ This is a foundation, not a finished port. The existing JavaScript game has not 
 
 OpenXR is started by the game at launch after the Android OpenXR loader is configured. Quest may still show its normal OS launch/permission UI; the game itself does not open a browser or require a WebXR button.
 
-## Why there is no APK attached yet
-A Unity Android build needs the Unity Editor and Android build modules, plus an authorized Unity license on the build machine. GitHub Actions cannot produce a valid APK until those are configured. This repo scaffold does not pretend that a successful APK has been built or tested.
+## Build an APK with GitHub Actions
+1. In the repository, open **Settings → Secrets and variables → Actions → New repository secret**.
+2. Name the secret `UNITY_LICENSE` and paste the contents of your Unity `.ulf` licence file into its value. Do not paste the licence into a chat, commit it to the repository, or make it public.
+3. Open **Actions → Build native Meta Quest APK → Run workflow** and select the `native-quest-port` branch.
+4. If the build succeeds, open that workflow run and download the `FootballSpree-Native-Quest-APK` artifact.
+
+The workflow is at `.github/workflows/build-native-quest-apk.yml`. It builds the Unity project under `native-quest` for Android ARM64 using the editor version listed in `ProjectVersion.txt`.
+
+## Current limitation
+The workflow automates compilation; it does not finish or validate the game. The native port is still a starter scaffold, and the Android OpenXR/Meta Quest feature settings and missing gameplay systems still need completing. A successful APK build would not by itself mean the game is ready to play. The original GLB source files also still need to be integrated and the result tested on a Quest headset.
