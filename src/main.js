@@ -91,9 +91,31 @@ function makeGoal(z){
     p.position.set(x,1.22,0);p.castShadow=true;g.add(p);
   }
   const bar=new THREE.Mesh(new THREE.BoxGeometry(7.5,.15,.15),post);bar.position.y=2.45;g.add(bar);
-  const netZ=z<0?-.4:.4;
-  const net=new THREE.Mesh(new THREE.PlaneGeometry(7.4,2.4),new THREE.MeshBasicMaterial({color:0xf4f7ff,wireframe:true,transparent:true,opacity:.22,side:THREE.DoubleSide}));
-  net.position.set(0,1.2,netZ);g.add(net);
+  // Proper three-dimensional goal net: rear panel, roof and both side panels.
+  const backZ=z+(z<0?-.86:.86),netPositions=[];
+  const segment=(ax,ay,az,bx,by,bz)=>{netPositions.push(ax,ay,az,bx,by,bz);};
+  const divisionsX=30,divisionsY=10,divisionsZ=4;
+  for(let i=0;i<=divisionsX;i++){
+    const x=-3.7+7.4*i/divisionsX;
+    segment(x,0,backZ,x,2.4,backZ);
+    segment(x,2.4,z,x,2.4,backZ);
+  }
+  for(let i=0;i<=divisionsY;i++){
+    const y=2.4*i/divisionsY;
+    segment(-3.7,y,backZ,3.7,y,backZ);
+    segment(-3.7,y,z,-3.7,y,backZ);
+    segment(3.7,y,z,3.7,y,backZ);
+  }
+  for(let i=0;i<=divisionsZ;i++){
+    const depth=z+(backZ-z)*i/divisionsZ;
+    segment(-3.7,2.4,depth,3.7,2.4,depth);
+    segment(-3.7,0,depth,-3.7,2.4,depth);
+    segment(3.7,0,depth,3.7,2.4,depth);
+  }
+  const netGeometry=new THREE.BufferGeometry();
+  netGeometry.setAttribute('position',new THREE.Float32BufferAttribute(netPositions,3));
+  const net=new THREE.LineSegments(netGeometry,new THREE.LineBasicMaterial({color:0xf4f8ff,transparent:true,opacity:.62,depthWrite:false}));
+  net.renderOrder=2;g.add(net);
   for(const x of [-3.12,3.12])for(const y of [.38,2.02]){
     const face=z<0?0:Math.PI,targetZ=netZ+(z<0?.025:-.025);
     const redDisk=new THREE.Mesh(new THREE.CircleGeometry(.25,32),mat(0xe52a35,.48));
@@ -452,10 +474,11 @@ function updateFirstPersonFeet(dt){
     foot.visible=true;
     const controllerPosition=grip.getWorldPosition(new THREE.Vector3());
     const controllerQuaternion=grip.getWorldQuaternion(new THREE.Quaternion());
-    // Calibrate each controller's initial height as the foot-on-ground position.
-    if(history.floorReferenceY===null)history.floorReferenceY=controllerPosition.y;
+    // local-floor already places Y=0 at the real floor. Do not calibrate
+    // against the controller's first-frame height: that made each foot stick
+    // to an arbitrary starting height until it moved above that point.
     const soleAnchor=controllerPosition.clone();
-    soleAnchor.y=Math.max(0,controllerPosition.y-history.floorReferenceY);
+    soleAnchor.y=Math.max(-.035,controllerPosition.y);
     const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
     const targetQuaternion=parentQuaternion.clone().multiply(controllerQuaternion);
     if(!history.ready){
@@ -496,12 +519,17 @@ function resolveFootBallContacts(){
     const foot=virtualFeet[side];
     if(!history||!history.ready||!foot.visible)continue;
     const toeWorld=foot.localToWorld(new THREE.Vector3(0,.035,-.25));
-    const toBall=ball.position.clone().sub(toeWorld);
+    const previousToe=toeWorld.clone().add(history.position.clone().sub(grip.getWorldPosition(new THREE.Vector3())));
+    const footSegment=toeWorld.clone().sub(previousToe);
+    const segmentLengthSq=footSegment.lengthSq();
+    const along=segmentLengthSq>.00001?THREE.MathUtils.clamp(ball.position.clone().sub(previousToe).dot(footSegment)/segmentLengthSq,0,1):0;
+    const closestToe=previousToe.clone().addScaledVector(footSegment,along);
+    const toBall=ball.position.clone().sub(closestToe);
     const distance=toBall.length();
-    if(distance>contactDistance+.12)history.contacting=false;
+    if(distance>contactDistance+.16)history.contacting=false;
     if(distance>contactDistance||history.contacting||history.cooldown>0)continue;
     const speed=history.velocity.length();
-    if(speed<.16)continue;
+    if(speed<.12)continue;
     const normal=toBall.lengthSq()>.0001?toBall.normalize():new THREE.Vector3(0,0,-1);
     const horizontalVelocity=new THREE.Vector3(history.velocity.x,0,history.velocity.z);
     let direction;
@@ -744,35 +772,42 @@ function checkGoalCrossing(previousPosition,currentPosition){
 }
 function updateBall(dt){
   const r=BALL_RADIUS;
-  const grounded=ball.position.y<=r+.006;
-  // Gravity, aerodynamic drag and a subtle spin-induced curve while airborne.
-  ballVelocity.y-=9.81*dt;
-  if(!grounded){
-    ballVelocity.multiplyScalar(Math.exp(-.045*dt));
-    const magnus=new THREE.Vector3(-ballSpin.y*ballVelocity.z,0,ballSpin.y*ballVelocity.x).multiplyScalar(.0018);
-    ballVelocity.addScaledVector(magnus,dt);
-  }
-  ball.position.addScaledVector(ballVelocity,dt);
-  if(ball.position.y<r){
-    ball.position.y=r;
-    if(ballVelocity.y<-.55)ballVelocity.y=-ballVelocity.y*.48;
-    else ballVelocity.y=0;
-    ballVelocity.x*=Math.exp(-1.15*dt);ballVelocity.z*=Math.exp(-1.15*dt);
-    ballSpin.multiplyScalar(Math.exp(-1.9*dt));
-  }
-  // Side and end-line rebounds.
-  if(Math.abs(ball.position.x)>20.6){ball.position.x=Math.sign(ball.position.x)*20.6;ballVelocity.x*=-.48;ballSpin.z*=-.72;}
-  if(Math.abs(ball.position.z)>30.6){ball.position.z=Math.sign(ball.position.z)*30.6;ballVelocity.z*=-.48;ballSpin.x*=-.72;}
-  if(ball.position.y<r+.002){
-    const rollingSpeed=Math.hypot(ballVelocity.x,ballVelocity.z);
-    if(rollingSpeed>.025){
-      const rollAxis=new THREE.Vector3(ballVelocity.z,0,-ballVelocity.x).normalize();
-      ball.rotateOnWorldAxis(rollAxis,rollingSpeed/r*dt);
+  // Fixed-size physics slices prevent fast shots tunnelling through the frame,
+  // net plane or keeper when the headset briefly drops a frame.
+  const steps=Math.max(1,Math.ceil(dt/.008)),step=dt/steps;
+  for(let i=0;i<steps;i++){
+    const previous=ball.position.clone();
+    const grounded=ball.position.y<=r+.006;
+    ballVelocity.y-=9.81*step;
+    if(!grounded){
+      ballVelocity.multiplyScalar(Math.exp(-.045*step));
+      const magnus=new THREE.Vector3(-ballSpin.y*ballVelocity.z,0,ballSpin.y*ballVelocity.x).multiplyScalar(.0018);
+      ballVelocity.addScaledVector(magnus,step);
     }
-  } else {
-    ball.rotation.x+=ballSpin.x*dt;ball.rotation.y+=ballSpin.y*dt;ball.rotation.z+=ballSpin.z*dt;
+    ball.position.addScaledVector(ballVelocity,step);
+    if(ball.position.y<r){
+      ball.position.y=r;
+      if(ballVelocity.y<-.55)ballVelocity.y=-ballVelocity.y*.48;
+      else ballVelocity.y=0;
+      ballVelocity.x*=Math.exp(-1.15*step);ballVelocity.z*=Math.exp(-1.15*step);
+      ballSpin.multiplyScalar(Math.exp(-1.9*step));
+    }
+    if(Math.abs(ball.position.x)>20.6){ball.position.x=Math.sign(ball.position.x)*20.6;ballVelocity.x*=-.48;ballSpin.z*=-.72;}
+    if(Math.abs(ball.position.z)>30.6){ball.position.z=Math.sign(ball.position.z)*30.6;ballVelocity.z*=-.48;ballSpin.x*=-.72;}
+    resolveGoalFrameCollision(previous);
+    checkGoalCrossing(previous,ball.position.clone());
+    if(goalResetTimer>0)break;
+    if(ball.position.y<r+.002){
+      const rollingSpeed=Math.hypot(ballVelocity.x,ballVelocity.z);
+      if(rollingSpeed>.025){
+        const rollAxis=new THREE.Vector3(ballVelocity.z,0,-ballVelocity.x).normalize();
+        ball.rotateOnWorldAxis(rollAxis,rollingSpeed/r*step);
+      }
+    }else{
+      ball.rotation.x+=ballSpin.x*step;ball.rotation.y+=ballSpin.y*step;ball.rotation.z+=ballSpin.z*step;
+    }
+    ballSpin.multiplyScalar(Math.exp(-.42*step));
   }
-  ballSpin.multiplyScalar(Math.exp(-.42*dt));
   ballMark.position.x=ball.position.x;ballMark.position.z=ball.position.z;
   ballMark.material.opacity=THREE.MathUtils.clamp(.22-ball.position.y*.045,.035,.18);
   ballVelocity.clampLength(0,29);
@@ -846,8 +881,6 @@ function animate(now){
     resolveFootBallContacts();
     const previousBallPosition=ball.position.clone();
     updateBall(dt);
-    resolveGoalFrameCollision(previousBallPosition);
-    checkGoalCrossing(previousBallPosition,ball.position.clone());
     updateKeeper(dt,previousBallPosition);
   }else{
     updateKeeper(dt,ball.position.clone());
