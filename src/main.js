@@ -474,11 +474,17 @@ function updateFirstPersonFeet(dt){
     foot.visible=true;
     const controllerPosition=grip.getWorldPosition(new THREE.Vector3());
     const controllerQuaternion=grip.getWorldQuaternion(new THREE.Quaternion());
-    // local-floor already places Y=0 at the real floor. Do not calibrate
-    // against the controller's first-frame height: that made each foot stick
-    // to an arbitrary starting height until it moved above that point.
+    // Calibrate each controller's resting height as the comfortable floor
+    // position for that foot. Vertical movement is then measured relative to
+    // this baseline: the sole rests on the virtual grass at calibration, lifts
+    // when the controller rises, and never gets pinned to the floor.
+    if(history.floorReferenceY===null){
+      history.floorReferenceY=controllerPosition.y;
+      history.velocity.set(0,0,0);
+      history.position.copy(controllerPosition);
+    }
     const soleAnchor=controllerPosition.clone();
-    soleAnchor.y=Math.max(-.035,controllerPosition.y);
+    soleAnchor.y=Math.max(0,controllerPosition.y-history.floorReferenceY);
     const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
     const targetQuaternion=parentQuaternion.clone().multiply(controllerQuaternion);
     if(!history.ready){
@@ -594,7 +600,7 @@ function drawMenu(){
 }drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
 function toggleMenu(){menu.visible=!menu.visible;if(menu.visible){menuPage='main';drawMenu();}}
-async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}for(const grip of footControllers){const history=controllerHistory.get(grip);if(history){history.ready=false;history.floorReferenceY=null;history.velocity.set(0,0,0);history.contacting=false;}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
+async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}for(const grip of footControllers){const history=controllerHistory.get(grip);if(history){history.ready=false;history.floorReferenceY=null;history.velocity.set(0,0,0);history.contacting=false;history.cooldown=0;}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
 let activeReferenceSpace=null,turnCooldown=0;
 function readThumbstick(gamepad){
   if(!gamepad)return {x:0,y:0};
