@@ -1,6 +1,6 @@
 # Football Spree VR — Quest APK
 
-This Android project builds a small Quest launcher APK. When opened on a headset, it hands the hosted Football Spree WebXR game to the headset's browser, where the existing immersive WebXR session runs.
+This Android project builds a small Quest launcher APK. When opened on a headset, it hands the hosted Football Spree WebXR game to the headset's browser, where the latest hosted game opens, including the new stadium loading screen and the Enter VR step required by the Quest browser.
 
 **Important:** this is a browser-launcher APK, not a self-contained native VR port. It deliberately does not use Android WebView, because an ordinary WebView is not a safe assumption for immersive WebXR support. The headset browser and its WebXR runtime remain responsible for VR.
 
