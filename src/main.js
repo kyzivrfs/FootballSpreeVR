@@ -461,6 +461,16 @@ function updateFirstPersonFeet(dt){
   }
   firstPersonFeet.updateMatrixWorld(true);
 }
+function pulseFootHaptics(handedness,intensity=.25){
+  const session=renderer.xr.getSession();if(!session)return;
+  const source=[...session.inputSources].find(item=>item.handedness===handedness&&item.gamepad);
+  const gamepad=source?.gamepad;
+  const actuator=gamepad?.hapticActuators?.[0]||gamepad?.vibrationActuator;
+  try{
+    const result=actuator?.pulse?.(THREE.MathUtils.clamp(intensity,.08,.7),55);
+    if(result&&typeof result.catch==='function')result.catch(()=>{});
+  }catch(error){/* Haptics are optional on some headsets. */}
+}
 function resolveFootBallContacts(){
   if(!renderer.xr.isPresenting||menu.visible)return;
   const contactDistance=BALL_RADIUS+.085;
@@ -499,6 +509,7 @@ function resolveFootBallContacts(){
     ballVelocity.clampLength(0,26);
     history.contacting=true;
     history.cooldown=.10;
+    pulseFootHaptics(handedness,THREE.MathUtils.clamp(power/26,.12,.65));
   }
 }
 function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();}
@@ -608,12 +619,11 @@ function resolveGoalFrameCollision(previousPosition){
   for(const point of goalFrameSamples){
     const t=THREE.MathUtils.clamp(point.clone().sub(previousPosition).dot(movement)/lengthSq,0,1);
     const closest=previousPosition.clone().addScaledVector(movement,t);
-    const delta=ball.position.clone().sub(point);
+    const delta=closest.clone().sub(point);
     if(closest.distanceToSquared(point)>collisionRadius*collisionRadius)continue;
-    if(delta.lengthSq()<.0001)delta.copy(closest).sub(point);
     if(delta.lengthSq()<.0001)delta.set(0,0,1);
     delta.normalize();
-    ball.position.copy(point).addScaledVector(delta,collisionRadius);
+    ball.position.copy(closest).addScaledVector(delta,collisionRadius);
     const incoming=ballVelocity.dot(delta);
     if(incoming<0)ballVelocity.addScaledVector(delta,-incoming*1.35);
     ballVelocity.multiplyScalar(.78);
@@ -646,7 +656,7 @@ function checkGoalCrossing(previousPosition,currentPosition){
     }else{
       // A shot outside the frame hits the end barrier and stays in play.
       ball.position.z=goal.z-goal.direction*BALL_RADIUS;
-      ballVelocity.z=Math.abs(ballVelocity.z)*goal.direction*.42;
+      ballVelocity.z=-Math.abs(ballVelocity.z)*goal.direction*.42;
     }
     return;
   }
