@@ -34,5 +34,5 @@ for (const kind of ['player','keeper']) {
   const indices=model.children.reduce((sum,mesh)=>sum+mesh.geometry.index.array.length,0);
   assert.ok(vertices>0,kind+' model has no vertices');
   assert.ok(indices>0,kind+' model has no indices');
-  console.log(kind+': '+model.children.length+' meshes, '+vertices+' vertices, '+indices+' indices');
+  console.log(kind+': '+model.children.map(mesh=>mesh.name).join(', ')+' | '+model.children.length+' meshes, '+vertices+' vertices, '+indices+' indices');
 }
