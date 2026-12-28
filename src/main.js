@@ -13,23 +13,57 @@ const mat=(c,r=.82)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
 status.textContent='Building the pitch…';
 function makeGrassTexture(){
   const c=document.createElement('canvas');c.width=1024;c.height=1024;
-  const g=c.getContext('2d');g.fillStyle='#278339';g.fillRect(0,0,1024,1024);
-  // Subtle alternating mowing bands.
-  for(let i=0;i<8;i++){g.fillStyle=i%2?'rgba(5,35,12,.07)':'rgba(190,255,190,.035)';g.fillRect(i*128,0,128,1024);}
-  // Irregular worn turf/snowy scuff patches like the reference pitch.
-  for(let i=0;i<1050;i++){
-    const x=Math.random()*1024,y=Math.random()*1024;
-    const rx=5+Math.random()*28,ry=3+Math.random()*17;
-    g.save();g.translate(x,y);g.rotate(Math.random()*Math.PI);
-    g.fillStyle=['rgba(218,222,204,.74)','rgba(183,197,177,.7)','rgba(239,240,220,.58)','rgba(92,130,71,.28)'][Math.floor(Math.random()*4)];
-    g.beginPath();g.ellipse(0,0,rx,ry,0,0,Math.PI*2);g.fill();g.restore();
+  const g=c.getContext('2d');
+  g.fillStyle='#287f3b';g.fillRect(0,0,1024,1024);
+  // Mown grass bands remain visible between the snow drifts.
+  for(let i=0;i<8;i++){
+    g.fillStyle=i%2?'rgba(5,35,12,.08)':'rgba(190,255,190,.04)';
+    g.fillRect(i*128,0,128,1024);
   }
-  for(let i=0;i<2400;i++){
-    const x=Math.random()*1024,y=Math.random()*1024;
-    g.fillStyle=Math.random()>.5?'rgba(255,255,255,.10)':'rgba(0,25,0,.12)';
-    g.fillRect(x,y,1+Math.random()*3,1+Math.random()*3);
+  function snowDrift(cx,cy,rx,ry){
+    const points=[],count=26,rotation=Math.random()*Math.PI*2;
+    for(let i=0;i<count;i++){
+      const a=rotation+i/count*Math.PI*2;
+      const wobble=.72+Math.random()*.48;
+      points.push([Math.cos(a)*rx*wobble,Math.sin(a)*ry*wobble]);
+    }
+    function paint(scale,fill){
+      g.beginPath();
+      points.forEach(([x,y],i)=>{
+        const px=cx+x*scale,py=cy+y*scale;
+        if(i===0)g.moveTo(px,py);else g.lineTo(px,py);
+      });
+      g.closePath();g.fillStyle=fill;g.fill();
+    }
+    // A blue-grey compressed edge makes the white patches read as snow, not paint.
+    paint(1.08,'rgba(145,176,187,.48)');
+    paint(.96,'rgba(221,234,235,.92)');
+    paint(.78,'rgba(246,250,249,.94)');
+    paint(.46,'rgba(255,255,255,.78)');
+    for(let i=0;i<22;i++){
+      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*.82;
+      const x=cx+Math.cos(a)*rx*r,y=cy+Math.sin(a)*ry*r;
+      g.fillStyle=Math.random()>.5?'rgba(255,255,255,.88)':'rgba(177,204,211,.42)';
+      g.beginPath();g.arc(x,y,.7+Math.random()*2.1,0,Math.PI*2);g.fill();
+    }
   }
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,4);t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;
+  // Broad, broken-up drifts like wind-blown snow on a used football pitch.
+  for(let i=0;i<245;i++){
+    const x=Math.random()*1024,y=Math.random()*1024;
+    const rx=13+Math.random()*43+(Math.random()>.82?22:0);
+    const ry=8+Math.random()*30+(Math.random()>.86?14:0);
+    snowDrift(x,y,rx,ry);
+  }
+  // A fine frost dusting ties the larger drifts into the grass.
+  for(let i=0;i<5200;i++){
+    const x=Math.random()*1024,y=Math.random()*1024;
+    g.fillStyle=Math.random()>.62?'rgba(245,250,249,.22)':'rgba(7,36,17,.10)';
+    const size=.45+Math.random()*1.35;
+    g.fillRect(x,y,size,size);
+  }
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,4);
+  t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;
 }
 function makeSoccerBallTexture(){
   const c=document.createElement('canvas');c.width=1024;c.height=512;
@@ -128,8 +162,9 @@ for(const side of [-1,1]){
     support.position.set(-24+i*6,8.5,side*46);support.rotation.z=(i%2?-.08:.08);scene.add(support);
   }
 }
-const ballGroup=new THREE.Group();scene.add(ballGroup);const ball=new THREE.Mesh(new THREE.SphereGeometry(.22,40,32),new THREE.MeshStandardMaterial({map:ballTexture,roughness:.48}));ball.castShadow=true;ball.receiveShadow=true;ballGroup.add(ball);ball.position.set(0,.23,-.95);const ballVelocity=new THREE.Vector3(),ballSpin=new THREE.Vector3();
-const ballMark=new THREE.Mesh(new THREE.CircleGeometry(.24,24),new THREE.MeshBasicMaterial({color:0x101010,transparent:true,opacity:.16}));ballMark.rotation.x=-Math.PI/2;ballMark.position.y=.025;scene.add(ballMark);
+const BALL_RADIUS=.105;
+const ballGroup=new THREE.Group();scene.add(ballGroup);const ball=new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS,40,32),new THREE.MeshStandardMaterial({map:ballTexture,roughness:.48}));ball.castShadow=true;ball.receiveShadow=true;ballGroup.add(ball);ball.position.set(0,BALL_RADIUS,-.95);const ballVelocity=new THREE.Vector3(),ballSpin=new THREE.Vector3();
+const ballMark=new THREE.Mesh(new THREE.CircleGeometry(BALL_RADIUS*1.2,24),new THREE.MeshBasicMaterial({color:0x101010,transparent:true,opacity:.16}));ballMark.rotation.x=-Math.PI/2;ballMark.position.y=.025;scene.add(ballMark);
 // Built-in footballer and goalkeeper models, with detailed kit and faces.
 function addAvatarMesh(parent,geometry,material,x,y,z,rx=0,ry=0,rz=0){
   const mesh=new THREE.Mesh(geometry,material);
@@ -246,7 +281,7 @@ createEmbeddedModel('keeper',THREE).then(model=>{
   keeper.remove(keeperFallback);keeper.add(model);
   keeper.userData.embeddedModel=model;
 }).catch(error=>console.warn('Original goalkeeper model failed to load; using fallback.',error));
-let keeperDive=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
+let keeperDive=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
 let locomotionAmount=0;
@@ -289,11 +324,22 @@ createEmbeddedModel('player',THREE).then(model=>{
     if(side<0)continue;
     mesh.geometry.translate(-centre,0,0);
     mesh.geometry.rotateY(Math.PI);
+    mesh.geometry.computeBoundingBox();
     bySide[side].push(mesh);
     importedPlayerLegMeshes.push(mesh);
   }
   if(!bySide[0].length||!bySide[1].length)throw new Error('Player model did not contain both lower legs.');
-  bySide.forEach((parts,side)=>parts.forEach(mesh=>virtualFeet[side].add(mesh)));
+  bySide.forEach((parts,side)=>{
+    const foot=virtualFeet[side];
+    parts.forEach(mesh=>foot.add(mesh));
+    foot.updateMatrixWorld(true);
+    const bounds=new THREE.Box3().setFromObject(foot);
+    if(!bounds.isEmpty()){
+      const soleCorrection=-bounds.min.y;
+      foot.children.forEach(mesh=>{mesh.position.y+=soleCorrection;});
+      foot.userData.solePlane=0;
+    }
+  });
   applyImportedBootStyle();
 }).catch(error=>{console.error('Original player leg model failed to load.',error);status.textContent='Could not load your original player legs: '+error.message;});
 
@@ -320,7 +366,9 @@ function updateFirstPersonFeet(dt){
     foot.visible=true;
     const controllerPosition=grip.getWorldPosition(new THREE.Vector3());
     const controllerQuaternion=grip.getWorldQuaternion(new THREE.Quaternion());
-    const targetPosition=firstPersonFeet.worldToLocal(controllerPosition.clone());
+    const soleAnchor=controllerPosition.clone();
+    soleAnchor.y=Math.max(0,soleAnchor.y-.075);
+    const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
     const targetQuaternion=parentQuaternion.clone().multiply(controllerQuaternion);
     if(!history.ready){
       foot.position.copy(targetPosition);
@@ -342,17 +390,18 @@ function updateFirstPersonFeet(dt){
 }
 function resolveFootBallContacts(){
   if(!renderer.xr.isPresenting||menu.visible)return;
+  const contactDistance=BALL_RADIUS+.085;
   for(let side=0;side<2;side++){
     const handedness=side===0?'left':'right';
     const grip=footControllerBySide[handedness]||footControllers[side];
     const history=grip?controllerHistory.get(grip):null;
     const foot=virtualFeet[side];
     if(!history||!history.ready||!foot.visible)continue;
-    const toeWorld=foot.localToWorld(new THREE.Vector3(0,.045,-.28));
+    const toeWorld=foot.localToWorld(new THREE.Vector3(0,.035,-.25));
     const toBall=ball.position.clone().sub(toeWorld);
     const distance=toBall.length();
-    if(distance>.48)history.contacting=false;
-    if(distance>.36||history.contacting||history.cooldown>0)continue;
+    if(distance>contactDistance+.12)history.contacting=false;
+    if(distance>contactDistance||history.contacting||history.cooldown>0)continue;
     const speed=history.velocity.length();
     if(speed<.16)continue;
     const normal=toBall.lengthSq()>.0001?toBall.normalize():new THREE.Vector3(0,0,-1);
@@ -361,7 +410,7 @@ function resolveFootBallContacts(){
     if(horizontalVelocity.length()>.12){
       direction=horizontalVelocity.normalize();
       const horizontalNormal=new THREE.Vector3(normal.x,0,normal.z);
-      if(horizontalNormal.length()>.01)direction.lerp(horizontalNormal.normalize(),.16).normalize();
+      if(horizontalNormal.length()>.01)direction.lerp(horizontalNormal.normalize(),.14).normalize();
     }else{
       direction=new THREE.Vector3(normal.x,0,normal.z);
       if(direction.length()<.01)direction.set(0,0,-1);
@@ -369,12 +418,12 @@ function resolveFootBallContacts(){
     }
     const power=THREE.MathUtils.clamp(speed*1.55*shotPower,0,18);
     ballVelocity.addScaledVector(direction,power);
-    ballVelocity.y+=.22+Math.min(1.5,Math.max(0,history.velocity.y)*.42)+speed*.07;
+    ballVelocity.y+=.10+Math.min(1.1,Math.max(0,history.velocity.y)*.34)+speed*.045;
     if(spinAssist){
       const curve=new THREE.Vector3(-direction.z,0,direction.x);
-      ballSpin.addScaledVector(curve,(side===0?-1:1)*speed*1.15);
+      ballSpin.addScaledVector(curve,(side===0?-1:1)*speed*.9);
     }
-    ballVelocity.clampLength(0,29);
+    ballVelocity.clampLength(0,26);
     history.contacting=true;
     history.cooldown=.10;
   }
@@ -388,7 +437,7 @@ let options=menuPage==='main'?['Return to Game','Choose Map','Recalibrate','Chan
 menuItems=[];options.forEach((label,i)=>{const y=175+i*82;ctx.fillStyle='#143d3b';ctx.fillRect(55,y,914,65);ctx.strokeStyle='#4ce5a1';ctx.lineWidth=2;ctx.strokeRect(55,y,914,65);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText(label,82,y+44);menuItems.push({y0:y/768,y1:(y+65)/768,label});});if(menuPage==='main'){ctx.fillStyle='#91f5c8';ctx.font='24px sans-serif';ctx.fillText('LEFT STICK: MOVE     RIGHT STICK: TURN     LEFT STICK CLICK: RUN',55,722);}menuTexture.needsUpdate=true;}drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
 function toggleMenu(){menu.visible=!menu.visible;if(menu.visible){menuPage='main';drawMenu();}}
-async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}ball.position.set(0,.23,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
+async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
 let activeReferenceSpace=null,turnCooldown=0;
 function readThumbstick(gamepad){
   if(!gamepad)return {x:0,y:0};
@@ -474,7 +523,7 @@ function pollGamepads(dt){
   pollLocomotion(s,dt);
 }
 function updateBall(dt){
-  const r=.22;
+  const r=BALL_RADIUS;
   const grounded=ball.position.y<=r+.006;
   // Gravity, aerodynamic drag and a subtle spin-induced curve while airborne.
   ballVelocity.y-=9.81*dt;
@@ -508,7 +557,87 @@ function updateBall(dt){
   ballMark.material.opacity=THREE.MathUtils.clamp(.22-ball.position.y*.045,.035,.18);
   ballVelocity.clampLength(0,29);
 }
+function updateKeeper(dt,previousBallPosition){
+  const keeperZ=keeper.position.z;
+  if(keeperHitCooldown>0)keeperHitCooldown=Math.max(0,keeperHitCooldown-dt);
+  let targetX=ball.position.x*.35;
+  if(ballVelocity.z<-.25){
+    const eta=(keeperZ-ball.position.z)/ballVelocity.z;
+    if(eta>=0&&eta<2.2)targetX=ball.position.x+ballVelocity.x*eta;
+  }
+  targetX=THREE.MathUtils.clamp(targetX,-3.0,3.0);
+  keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.7+keeperSkill*1.6,dt);
+
+  // Sweep the ball's path through a keeper-sized ellipsoid so fast shots cannot tunnel through.
+  if(keeperHitCooldown<=0&&ballVelocity.z<-.12){
+    const centre=new THREE.Vector3(keeper.position.x,.92,keeperZ);
+    const radii=new THREE.Vector3(.72,1.02,.48);
+    const from=new THREE.Vector3(
+      (previousBallPosition.x-centre.x)/radii.x,
+      (previousBallPosition.y-centre.y)/radii.y,
+      (previousBallPosition.z-centre.z)/radii.z
+    );
+    const to=new THREE.Vector3(
+      (ball.position.x-centre.x)/radii.x,
+      (ball.position.y-centre.y)/radii.y,
+      (ball.position.z-centre.z)/radii.z
+    );
+    const segment=to.clone().sub(from);
+    const t=segment.lengthSq()>.000001?THREE.MathUtils.clamp(-from.dot(segment)/segment.lengthSq(),0,1):0;
+    const closest=from.clone().addScaledVector(segment,t);
+    if(closest.lengthSq()<=1.02){
+      const normal=new THREE.Vector3(
+        closest.x/(radii.x*radii.x),
+        closest.y/(radii.y*radii.y),
+        closest.z/(radii.z*radii.z)
+      );
+      if(normal.lengthSq()<.0001)normal.set(0,0,1);
+      normal.normalize();
+      if(normal.z<.15)normal.z=.15;
+      normal.normalize();
+      const impactPoint=previousBallPosition.clone().lerp(ball.position,t);
+      ball.position.copy(impactPoint).addScaledVector(normal,BALL_RADIUS+.035);
+      if(ball.position.y<BALL_RADIUS)ball.position.y=BALL_RADIUS;
+      const incoming=ballVelocity.dot(normal);
+      if(incoming<0)ballVelocity.addScaledVector(normal,-incoming*1.18);
+      ballVelocity.multiplyScalar(.24);
+      ballVelocity.z=Math.max(.65,Math.abs(ballVelocity.z));
+      ballVelocity.y=Math.max(.42,ballVelocity.y);
+      ballSpin.multiplyScalar(.22);
+      ballVelocity.clampLength(0,12);
+      keeperHitCooldown=.34;
+      keeperDive=.4;
+      keeperDiveSide=Math.sign(normal.x)||1;
+    }
+  }
+  if(keeperDive>0){
+    keeper.rotation.z=Math.sin(keeperDive/.4*Math.PI)*keeperDiveSide*.48;
+    keeperDive-=dt;
+  }else{
+    keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);
+  }
+}
 let last=performance.now();
-function animate(now){const dt=Math.min((now-last)/1000,.04);last=now;pollGamepads(dt);updateFirstPersonFeet(dt);if(!menu.visible){resolveFootBallContacts();updateBall(dt);}const targetX=THREE.MathUtils.clamp(ball.position.x*.72,-3.15,3.15);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.8+keeperSkill*1.7,dt);if(ball.position.z<-15&&Math.abs(ball.position.x-keeper.position.x)<1.25&&ball.position.y<2.4&&ballVelocity.z<-.1){ballVelocity.z=Math.abs(ballVelocity.z)*(.55+keeperSkill*.12);ballVelocity.x+=(ball.position.x-keeper.position.x)*(.7+keeperSkill*.35);keeperDive=.35;}if(keeperDive>0){keeper.rotation.z=Math.sin(keeperDive/.35*Math.PI)*.5;keeperDive-=dt;}else keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);if(menu.visible){const cam=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera,p=new THREE.Vector3(),q=new THREE.Quaternion();cam.getWorldPosition(p);cam.getWorldQuaternion(q);menu.position.copy(p).add(new THREE.Vector3(0,0,-1.65).applyQuaternion(q));menu.quaternion.copy(q);}renderer.render(scene,camera);}
+function animate(now){
+  const dt=Math.min((now-last)/1000,.04);last=now;
+  pollGamepads(dt);
+  updateFirstPersonFeet(dt);
+  if(!menu.visible){
+    resolveFootBallContacts();
+    const previousBallPosition=ball.position.clone();
+    updateBall(dt);
+    updateKeeper(dt,previousBallPosition);
+  }else{
+    updateKeeper(dt,ball.position.clone());
+  }
+  if(menu.visible){
+    const cam=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
+    const p=new THREE.Vector3(),q=new THREE.Quaternion();
+    cam.getWorldPosition(p);cam.getWorldQuaternion(q);
+    menu.position.copy(p).add(new THREE.Vector3(0,0,-1.65).applyQuaternion(q));
+    menu.quaternion.copy(q);
+  }
+  renderer.render(scene,camera);
+}
 renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{activeReferenceSpace=renderer.xr.getReferenceSpace();status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
