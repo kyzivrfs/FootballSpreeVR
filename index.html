@@ -19,6 +19,27 @@
     </section>
     <div class="corner-label">IMMERSIVE MATCH EXPERIENCE</div>
   </main>
-  <script type="module" src="./src/main.js"></script>
+  <script>
+    (function () {
+      const status = document.getElementById('status');
+      const show = (message) => {
+        if (status) status.textContent = message;
+      };
+      show('Loading game script…');
+      window.addEventListener('error', function (event) {
+        const target = event.target;
+        if (target && target.tagName === 'SCRIPT') {
+          show('Could not load script: ' + (target.src || 'unknown file'));
+          return;
+        }
+        show('Game startup error: ' + (event.message || 'Unknown JavaScript error'));
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) {
+        const reason = event.reason;
+        show('Game loading error: ' + (reason && reason.message ? reason.message : String(reason || 'Unknown promise error')));
+      });
+    })();
+  </script>
+  <script type="module" src="./src/main.js" onerror="document.getElementById('status').textContent='Could not load the game module. Check the page connection and reload.'"></script>
 </body>
 </html>
