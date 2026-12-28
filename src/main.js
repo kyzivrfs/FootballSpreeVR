@@ -3,11 +3,14 @@ import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js
 import {createEmbeddedModel} from './models.js';
 
 const status=document.querySelector('#status'),host=document.querySelector('#vr-button');
+status.textContent='Starting 3D engine…';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x82b6d5);scene.fog=new THREE.Fog(0x82b6d5,48,130);
 const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,180);camera.position.set(0,1.65,7);
+status.textContent='Creating stadium graphics…';
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');renderer.shadowMap.enabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:-1';document.body.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x315b36,2));const sun=new THREE.DirectionalLight(0xffffff,2.5);sun.position.set(-9,18,8);sun.castShadow=true;scene.add(sun);
 const mat=(c,r=.82)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+status.textContent='Building the pitch…';
 function makeGrassTexture(){
   const c=document.createElement('canvas');c.width=1024;c.height=1024;
   const g=c.getContext('2d');g.fillStyle='#278339';g.fillRect(0,0,1024,1024);
@@ -231,6 +234,7 @@ function makeAvatar(parent,keeper=false){
 function loadAvatar(_path,parent,keeper=false){return makeAvatar(parent,keeper);}
 const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);
 const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);
+status.textContent='Loading player and goalkeeper models…';
 const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);
 const keeperFallback=loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 keeperFallback.rotation.y=Math.PI;
