@@ -46,7 +46,28 @@ const grassTexture=makeGrassTexture(),ballTexture=makeSoccerBallTexture();
 const pitch=new THREE.Mesh(new THREE.PlaneGeometry(42,62),new THREE.MeshStandardMaterial({map:grassTexture,roughness:.98}));pitch.rotation.x=-Math.PI/2;pitch.receiveShadow=true;scene.add(pitch);
 const white=mat(0xf2f5e9);function line(x1,z1,x2,z2,w=.07){const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz),m=new THREE.Mesh(new THREE.BoxGeometry(len,.025,w),white);m.position.set((x1+x2)/2,.025,(z1+z2)/2);m.rotation.y=-Math.atan2(dz,dx);scene.add(m);}
 line(-18,-27,18,-27);line(-18,27,18,27);line(-18,-27,-18,27);line(18,-27,18,27);line(-18,0,18,0);const ring=new THREE.Mesh(new THREE.RingGeometry(5.95,6.05,64),white);ring.rotation.x=-Math.PI/2;ring.position.y=.03;scene.add(ring);
-function makeGoal(z){const g=new THREE.Group();g.position.z=z;scene.add(g);const post=mat(0xffffff);for(const x of [-3.7,3.7]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,2.45,12),post);p.position.set(x,1.22,0);p.castShadow=true;g.add(p);}const bar=new THREE.Mesh(new THREE.BoxGeometry(7.5,.15,.15),post);bar.position.y=2.45;g.add(bar);const net=new THREE.Mesh(new THREE.PlaneGeometry(7.4,2.4),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.12,side:THREE.DoubleSide}));net.position.set(0,1.2,-.4);g.add(net);return g;}makeGoal(-26);makeGoal(26);
+function makeGoal(z){
+  const g=new THREE.Group();g.position.z=z;scene.add(g);const post=mat(0xffffff);
+  for(const x of [-3.7,3.7]){
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,2.45,16),post);
+    p.position.set(x,1.22,0);p.castShadow=true;g.add(p);
+  }
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(7.5,.15,.15),post);bar.position.y=2.45;g.add(bar);
+  const netZ=z<0?-.4:.4;
+  const net=new THREE.Mesh(new THREE.PlaneGeometry(7.4,2.4),new THREE.MeshBasicMaterial({color:0xf4f7ff,wireframe:true,transparent:true,opacity:.22,side:THREE.DoubleSide}));
+  net.position.set(0,1.2,netZ);g.add(net);
+  for(const x of [-3.12,3.12])for(const y of [.38,2.02]){
+    const face=z<0?0:Math.PI,targetZ=netZ+(z<0?.025:-.025);
+    const redDisk=new THREE.Mesh(new THREE.CircleGeometry(.25,32),mat(0xe52a35,.48));
+    redDisk.position.set(x,y,targetZ);redDisk.rotation.y=face;g.add(redDisk);
+    const whiteRing=new THREE.Mesh(new THREE.RingGeometry(.16,.21,32),mat(0xffffff,.5));
+    whiteRing.position.set(x,y,targetZ+(z<0?.004:-.004));whiteRing.rotation.y=face;g.add(whiteRing);
+    const blueCore=new THREE.Mesh(new THREE.CircleGeometry(.075,24),mat(0x164fbd,.45));
+    blueCore.position.set(x,y,targetZ+(z<0?.008:-.008));blueCore.rotation.y=face;g.add(blueCore);
+  }
+  return g;
+}
+makeGoal(-26);makeGoal(26);
 // Large multi-tier stadium seating made from instanced seats rather than solid coloured walls.
 function buildStadiumSeats(){
   const seatGeo=new THREE.BoxGeometry(.37,.34,.28);
@@ -70,6 +91,18 @@ function buildStadiumSeats(){
   seats.instanceMatrix.needsUpdate=true;if(seats.instanceColor)seats.instanceColor.needsUpdate=true;scene.add(seats);
 }
 buildStadiumSeats();
+function makeStadiumScoreboard(){
+  const c=document.createElement('canvas');c.width=1024;c.height=256;const g=c.getContext('2d');
+  g.fillStyle='#071426';g.fillRect(0,0,1024,256);
+  g.strokeStyle='#168cff';g.lineWidth=10;g.strokeRect(8,8,1008,240);
+  g.fillStyle='#f7fbff';g.font='bold 42px Arial';g.textAlign='center';g.fillText('FOOTBALL SPREE',512,66);
+  g.font='bold 76px Arial';g.fillText('BLUE  0  :  0  RED',512,160);
+  g.fillStyle='#65d8ff';g.font='bold 24px Arial';g.fillText('SOLO TRAINING',512,208);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(8.6,2.15),new THREE.MeshBasicMaterial({map:tex}));
+  screen.position.set(0,12.6,-43);scene.add(screen);
+}
+makeStadiumScoreboard();
 const fasciaMat=mat(0x061326,.55),ledBlue=mat(0x04a9ff,.38),ledRed=mat(0xff2525,.38);
 function stadiumBoard(x,y,z,w,d,rotation=0,color=0x04a9ff){
   const board=new THREE.Mesh(new THREE.BoxGeometry(w,.72,d),fasciaMat);board.position.set(x,y,z);board.rotation.y=rotation;scene.add(board);
@@ -241,6 +274,7 @@ function updateFirstPersonFeet(dt){
   firstPersonFeet.updateMatrixWorld(true);
 }
 function kickFromFoot(index){
+  if(menu.visible)return;
   const foot=virtualFeet[index];if(!foot)return;
   firstPersonFeet.updateMatrixWorld(true);
   const toeWorld=new THREE.Vector3(0,.11,-.36);foot.localToWorld(toeWorld);
