@@ -299,41 +299,135 @@ createEmbeddedModel('player',THREE).then(model=>{
 }).catch(error=>{console.error('Original player leg model failed to load.',error);status.textContent='Could not load your original player legs: '+error.message;});
 
 let locomotionAmount=0;
+const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
+const virtualFeet=[],importedPlayerLegMeshes=[];
+function createVirtualFoot(){
+  const foot=new THREE.Group();
+  foot.visible=false;
+  firstPersonFeet.add(foot);
+  return foot;
+}
+virtualFeet.push(createVirtualFoot(),createVirtualFoot());
+function applyImportedBootStyle(){
+  const target=new THREE.Color(bootColors[bootStyle]);
+  for(const mesh of importedPlayerLegMeshes){
+    const positions=mesh.geometry.getAttribute('position');
+    const colors=mesh.geometry.getAttribute('color');
+    if(!positions||!colors)continue;
+    if(!mesh.userData.originalColors)mesh.userData.originalColors=colors.array.slice();
+    const original=mesh.userData.originalColors;
+    for(let i=0;i<positions.count;i++){
+      if(positions.getY(i)<.12){
+        const luminance=(original[i*4]+original[i*4+1]+original[i*4+2])/765;
+        const shade=.48+luminance*.52;
+        colors.setXYZ(i,target.r*shade,target.g*shade,target.b*shade);
+      }else{
+        colors.setXYZ(i,original[i*4]/255,original[i*4+1]/255,original[i*4+2]/255);
+      }
+    }
+    colors.needsUpdate=true;
+  }
+}
+createEmbeddedModel('player',THREE).then(model=>{
+  const bySide=[[],[]];
+  for(const mesh of model.children){
+    mesh.geometry.computeBoundingBox();
+    const bounds=mesh.geometry.boundingBox;
+    const centre=(bounds.min.x+bounds.max.x)*.5;
+    const side=mesh.name.startsWith('LeftLowerLegMesh')?0:mesh.name.startsWith('RightLowerLegMesh')?1:-1;
+    if(side<0)continue;
+    mesh.geometry.translate(-centre,0,0);
+    mesh.geometry.rotateY(Math.PI);
+    bySide[side].push(mesh);
+    importedPlayerLegMeshes.push(mesh);
+  }
+  if(!bySide[0].length||!bySide[1].length)throw new Error('Player model did not contain both lower legs.');
+  bySide.forEach((parts,side)=>parts.forEach(mesh=>virtualFeet[side].add(mesh)));
+  applyImportedBootStyle();
+}).catch(error=>{console.error('Original player leg model failed to load.',error);status.textContent='Could not load your original player legs: '+error.message;});
+
 function updateFirstPersonFeet(dt){
-  const view=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
-  const p=new THREE.Vector3(),q=new THREE.Quaternion();view.getWorldPosition(p);view.getWorldQuaternion(q);
+  if(!renderer.xr.isPresenting){firstPersonFeet.visible=false;return;}
+  firstPersonFeet.visible=true;
+  const view=renderer.xr.getCamera(camera);
+  const p=new THREE.Vector3(),q=new THREE.Quaternion();
+  view.getWorldPosition(p);view.getWorldQuaternion(q);
   const yaw=new THREE.Euler().setFromQuaternion(q,'YXZ').y;
   firstPersonFeet.position.set(p.x,0,p.z);
   firstPersonFeet.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
   const forward=new THREE.Vector3(0,0,-1).applyQuaternion(firstPersonFeet.quaternion);
   firstPersonFeet.position.addScaledVector(forward,.28);
-  for(let i=0;i<2;i++){
-    if(footKickTimers[i]>0)footKickTimers[i]=Math.max(0,footKickTimers[i]-dt);
-    const phase=footKickTimers[i]>0?1-footKickTimers[i]/.28:0;
-    const kick=footKickTimers[i]>0?Math.sin(Math.min(1,phase*1.15)*Math.PI/2):0;
-    const stride=locomotionAmount>.08?Math.sin(performance.now()*.012+i*Math.PI)*.035:0;
-    virtualFeet[i].position.y=kick*.15+Math.max(0,stride);
-    virtualFeet[i].position.z=-kick*.42;
-    virtualFeet[i].rotation.x=-kick*.65;
+  firstPersonFeet.updateMatrixWorld(true);
+  const parentQuaternion=firstPersonFeet.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const smoothing=1-Math.exp(-25*dt);
+  for(let side=0;side<2;side++){
+    const handedness=side===0?'left':'right';
+    const grip=footControllerBySide[handedness]||footControllers[side];
+    const foot=virtualFeet[side];
+    const history=grip?controllerHistory.get(grip):null;
+    if(!grip||!history||!grip.userData.connected){foot.visible=false;continue;}
+    foot.visible=true;
+    const controllerPosition=grip.getWorldPosition(new THREE.Vector3());
+    const controllerQuaternion=grip.getWorldQuaternion(new THREE.Quaternion());
+    const targetPosition=firstPersonFeet.worldToLocal(controllerPosition.clone());
+    const targetQuaternion=parentQuaternion.clone().multiply(controllerQuaternion);
+    if(!history.ready){
+      foot.position.copy(targetPosition);
+      foot.quaternion.copy(targetQuaternion);
+      history.position.copy(controllerPosition);
+      history.ready=true;
+    }else{
+      foot.position.lerp(targetPosition,smoothing);
+      foot.quaternion.slerp(targetQuaternion,smoothing);
+      if(dt>0){
+        const rawVelocity=controllerPosition.clone().sub(history.position).divideScalar(dt).clampLength(0,16);
+        history.velocity.lerp(rawVelocity,1-Math.exp(-14*dt));
+      }
+      history.position.copy(controllerPosition);
+    }
+    if(history.cooldown>0)history.cooldown=Math.max(0,history.cooldown-dt);
   }
   firstPersonFeet.updateMatrixWorld(true);
 }
-function kickFromFoot(index){
-  if(menu.visible)return;
-  const foot=virtualFeet[index];if(!foot)return;
-  firstPersonFeet.updateMatrixWorld(true);
-  const toeWorld=new THREE.Vector3(0,.14,-.43);foot.localToWorld(toeWorld);
-  const delta=ball.position.clone().sub(toeWorld);
-  if(delta.length()>1.55)return;
-  const forward=new THREE.Vector3(0,0,-1).applyQuaternion(firstPersonFeet.quaternion);forward.y=0;forward.normalize();
-  const direction=forward.multiplyScalar(.82).add(delta.normalize().multiplyScalar(.18)).normalize();
-  const power=(7.2+Math.min(2.8,locomotionAmount*1.2))*shotPower;
-  ballVelocity.addScaledVector(direction,power);
-  ballVelocity.y=Math.max(ballVelocity.y,1.65+power*.12);
-  ballSpin.add(new THREE.Vector3(-direction.z,0,direction.x).multiplyScalar(index===0?-8.5:8.5));
-  ballVelocity.clampLength(0,27);footKickTimers[index]=.28;
+function resolveFootBallContacts(){
+  if(!renderer.xr.isPresenting||menu.visible)return;
+  for(let side=0;side<2;side++){
+    const handedness=side===0?'left':'right';
+    const grip=footControllerBySide[handedness]||footControllers[side];
+    const history=grip?controllerHistory.get(grip):null;
+    const foot=virtualFeet[side];
+    if(!history||!history.ready||!foot.visible)continue;
+    const toeWorld=foot.localToWorld(new THREE.Vector3(0,.045,-.28));
+    const toBall=ball.position.clone().sub(toeWorld);
+    const distance=toBall.length();
+    if(distance>.48)history.contacting=false;
+    if(distance>.36||history.contacting||history.cooldown>0)continue;
+    const speed=history.velocity.length();
+    if(speed<.16)continue;
+    const normal=toBall.lengthSq()>.0001?toBall.normalize():new THREE.Vector3(0,0,-1);
+    const horizontalVelocity=new THREE.Vector3(history.velocity.x,0,history.velocity.z);
+    let direction;
+    if(horizontalVelocity.length()>.12){
+      direction=horizontalVelocity.normalize();
+      const horizontalNormal=new THREE.Vector3(normal.x,0,normal.z);
+      if(horizontalNormal.length()>.01)direction.lerp(horizontalNormal.normalize(),.16).normalize();
+    }else{
+      direction=new THREE.Vector3(normal.x,0,normal.z);
+      if(direction.length()<.01)direction.set(0,0,-1);
+      direction.normalize();
+    }
+    const power=THREE.MathUtils.clamp(speed*1.55*shotPower,0,18);
+    ballVelocity.addScaledVector(direction,power);
+    ballVelocity.y+=.22+Math.min(1.5,Math.max(0,history.velocity.y)*.42)+speed*.07;
+    if(spinAssist){
+      const curve=new THREE.Vector3(-direction.z,0,direction.x);
+      ballSpin.addScaledVector(curve,(side===0?-1:1)*speed*1.15);
+    }
+    ballVelocity.clampLength(0,29);
+    history.contacting=true;
+    history.cooldown=.10;
+  }
 }
-
 function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();}
 const menuCanvas=document.createElement('canvas');menuCanvas.width=1024;menuCanvas.height=768;const ctx=menuCanvas.getContext('2d'),menuTexture=new THREE.CanvasTexture(menuCanvas);
 const menu=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.02),new THREE.MeshBasicMaterial({map:menuTexture,transparent:true,side:THREE.DoubleSide}));menu.visible=false;scene.add(menu);
@@ -394,13 +488,40 @@ function pollLocomotion(session,dt){
     renderer.xr.setReferenceSpace(space);activeReferenceSpace=space;
   }
 }
-const controllers=[],controllerHistory=new Map();
-for(let i=0;i<2;i++){const c=renderer.xr.getController(i);scene.add(c);const ray=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-5)]),new THREE.LineBasicMaterial({color:0x7dffd0}));c.add(ray);controllers.push(c);controllerHistory.set(c,{pos:new THREE.Vector3(),time:0,velocity:new THREE.Vector3()});c.addEventListener('selectstart',()=>{if(menu.visible)selectMenu(c);});}
+const controllers=[],footControllers=[],controllerHistory=new Map(),footControllerBySide={left:null,right:null};
+for(let i=0;i<2;i++){
+  const c=renderer.xr.getController(i);scene.add(c);
+  const ray=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-5)]),new THREE.LineBasicMaterial({color:0x7dffd0}));
+  c.add(ray);controllers.push(c);
+  const grip=renderer.xr.getControllerGrip(i);scene.add(grip);footControllers.push(grip);
+  const bindInputSource=e=>{
+    const handedness=e.data?.handedness;
+    if(handedness==='left'||handedness==='right'){
+      footControllerBySide[handedness]=grip;
+      grip.userData.connected=true;
+    }
+  };
+  c.addEventListener('connected',bindInputSource);
+  grip.addEventListener('connected',bindInputSource);
+  grip.addEventListener('disconnected',()=>{
+    grip.userData.connected=false;
+    for(const hand of ['left','right'])if(footControllerBySide[hand]===grip)footControllerBySide[hand]=null;
+  });
+  controllerHistory.set(grip,{position:new THREE.Vector3(),velocity:new THREE.Vector3(),ready:false,contacting:false,cooldown:0});
+  c.addEventListener('selectstart',()=>{if(menu.visible)selectMenu(c);});
+}
 function selectMenu(c){const o=new THREE.Vector3();c.getWorldPosition(o);const d=new THREE.Vector3(0,0,-1).applyQuaternion(c.quaternion);const hit=new THREE.Raycaster(o,d,0,10).intersectObject(menu)[0];if(!hit)return;const v=1-hit.uv.y,item=menuItems.find(x=>v>=x.y0&&v<=x.y1);if(!item)return;const label=item.label;if(label==='Return to Game'){menu.visible=false;return;}if(label==='Choose Map'){menuPage='maps';drawMenu();return;}if(label==='Change Boots'){menuPage='boots';drawMenu();return;}if(label==='Settings'){menuPage='settings';drawMenu();return;}if(label==='Credits'){menuPage='credits';drawMenu();return;}if(label==='Back'){menuPage='main';drawMenu();return;}if(label==='Recalibrate'){recalibrate();menu.visible=false;return;}if(menuPage==='maps'){changeMap(label);menuPage='main';drawMenu();return;}if(menuPage==='boots'){setBoots(['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots'].indexOf(label));menuPage='main';drawMenu();return;}if(menuPage==='settings'){if(label.startsWith('Shot Power'))shotPower=shotPower>=2.5?0.5:Math.round((shotPower+.5)*10)/10;if(label.startsWith('Spin Assist'))spinAssist=!spinAssist;if(label.startsWith('Keeper Skill'))keeperSkill=(keeperSkill+1)%3;if(label.startsWith('Comfort Vignette'))comfortVignette=!comfortVignette;drawMenu();}}
-function kickFromController(c){const p=new THREE.Vector3();c.getWorldPosition(p);const delta=ball.position.clone().sub(p);if(delta.length()<1.45){const hist=controllerHistory.get(c),direction=new THREE.Vector3(0,0,-1).applyQuaternion(c.quaternion);const swing=hist?.velocity??new THREE.Vector3();const speed=THREE.MathUtils.clamp(swing.length(),2,14);const power=(5.5+speed*.72)*shotPower;const aim=direction.clone().lerp(delta.clone().normalize(),.28).normalize();ballVelocity.addScaledVector(aim,power);ballVelocity.y=Math.max(ballVelocity.y,2.0+speed*.15);if(spinAssist){ballSpin.add(new THREE.Vector3(-aim.z,0,aim.x).multiplyScalar(speed*.9));}ballVelocity.clampLength(0,28);}}
 let yWasDown=false;
-const triggerWasDown={left:false,right:false};
-function pollGamepads(dt){const s=renderer.xr.getSession();if(!s)return;const left=[...s.inputSources].find(x=>x.handedness==='left'&&x.gamepad);if(left){const down=!!left.gamepad.buttons[5]?.pressed;if(down&&!yWasDown)toggleMenu();yWasDown=down;}for(const source of s.inputSources){if(!source.gamepad)continue;const hand=source.handedness==='left'?'left':'right';const down=!!source.gamepad.buttons[0]?.pressed;if(down&&!triggerWasDown[hand])kickFromFoot(hand==='left'?0:1);triggerWasDown[hand]=down;}pollLocomotion(s,dt);for(const c of controllers){const h=controllerHistory.get(c),p=new THREE.Vector3();c.getWorldPosition(p);if(h.time>0&&dt>0)h.velocity.copy(p).sub(h.pos).divideScalar(dt).clampLength(0,16);h.pos.copy(p);h.time=performance.now();}}
+function pollGamepads(dt){
+  const s=renderer.xr.getSession();if(!s)return;
+  const left=[...s.inputSources].find(x=>x.handedness==='left'&&x.gamepad);
+  if(left){
+    const down=!!left.gamepad.buttons[5]?.pressed;
+    if(down&&!yWasDown)toggleMenu();
+    yWasDown=down;
+  }
+  pollLocomotion(s,dt);
+}
 function updateBall(dt){
   const r=.22;
   const grounded=ball.position.y<=r+.006;
@@ -437,6 +558,6 @@ function updateBall(dt){
   ballVelocity.clampLength(0,29);
 }
 let last=performance.now();
-function animate(now){const dt=Math.min((now-last)/1000,.04);last=now;pollGamepads(dt);updateFirstPersonFeet(dt);if(!menu.visible)updateBall(dt);const targetX=THREE.MathUtils.clamp(ball.position.x*.72,-3.15,3.15);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.8+keeperSkill*1.7,dt);if(ball.position.z<-15&&Math.abs(ball.position.x-keeper.position.x)<1.25&&ball.position.y<2.4&&ballVelocity.z<-.1){ballVelocity.z=Math.abs(ballVelocity.z)*(.55+keeperSkill*.12);ballVelocity.x+=(ball.position.x-keeper.position.x)*(.7+keeperSkill*.35);keeperDive=.35;}if(keeperDive>0){keeper.rotation.z=Math.sin(keeperDive/.35*Math.PI)*.5;keeperDive-=dt;}else keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);if(menu.visible){const cam=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera,p=new THREE.Vector3(),q=new THREE.Quaternion();cam.getWorldPosition(p);cam.getWorldQuaternion(q);menu.position.copy(p).add(new THREE.Vector3(0,0,-1.65).applyQuaternion(q));menu.quaternion.copy(q);}renderer.render(scene,camera);}
+function animate(now){const dt=Math.min((now-last)/1000,.04);last=now;pollGamepads(dt);updateFirstPersonFeet(dt);if(!menu.visible){resolveFootBallContacts();updateBall(dt);}const targetX=THREE.MathUtils.clamp(ball.position.x*.72,-3.15,3.15);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.8+keeperSkill*1.7,dt);if(ball.position.z<-15&&Math.abs(ball.position.x-keeper.position.x)<1.25&&ball.position.y<2.4&&ballVelocity.z<-.1){ballVelocity.z=Math.abs(ballVelocity.z)*(.55+keeperSkill*.12);ballVelocity.x+=(ball.position.x-keeper.position.x)*(.7+keeperSkill*.35);keeperDive=.35;}if(keeperDive>0){keeper.rotation.z=Math.sin(keeperDive/.35*Math.PI)*.5;keeperDive-=dt;}else keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);if(menu.visible){const cam=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera,p=new THREE.Vector3(),q=new THREE.Quaternion();cam.getWorldPosition(p);cam.getWorldQuaternion(q);menu.position.copy(p).add(new THREE.Vector3(0,0,-1.65).applyQuaternion(q));menu.quaternion.copy(q);}renderer.render(scene,camera);}
 renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{activeReferenceSpace=renderer.xr.getReferenceSpace();status.textContent='VR active — left stick moves, right stick turns, click left stick to run, Y opens menu.';});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{activeReferenceSpace=renderer.xr.getReferenceSpace();status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
