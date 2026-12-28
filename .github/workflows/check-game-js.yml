@@ -1,0 +1,21 @@
+name: Check game JavaScript
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/main.js
+          node --check src/models.js
+          node --check src/model-player-head.js
+          node --check src/model-player-data.js
+          node --check src/model-keeper-data.js
