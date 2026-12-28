@@ -124,7 +124,7 @@ loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 let keeperDive=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
-function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach(b=>b.material.color.setHex(bootColors[bootStyle]));}
+function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});}
 const menuCanvas=document.createElement('canvas');menuCanvas.width=1024;menuCanvas.height=768;const ctx=menuCanvas.getContext('2d'),menuTexture=new THREE.CanvasTexture(menuCanvas);
 const menu=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.02),new THREE.MeshBasicMaterial({map:menuTexture,transparent:true,side:THREE.DoubleSide}));menu.visible=false;scene.add(menu);
 let menuPage='main',menuItems=[];
@@ -133,7 +133,7 @@ let options=menuPage==='main'?['Return to Game','Choose Map','Recalibrate','Chan
 menuItems=[];options.forEach((label,i)=>{const y=175+i*82;ctx.fillStyle='#143d3b';ctx.fillRect(55,y,914,65);ctx.strokeStyle='#4ce5a1';ctx.lineWidth=2;ctx.strokeRect(55,y,914,65);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText(label,82,y+44);menuItems.push({y0:y/768,y1:(y+65)/768,label});});if(menuPage==='main'){ctx.fillStyle='#91f5c8';ctx.font='24px sans-serif';ctx.fillText('LEFT STICK: MOVE     RIGHT STICK: TURN     LEFT STICK CLICK: RUN',55,722);}menuTexture.needsUpdate=true;}drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
 function toggleMenu(){menu.visible=!menu.visible;if(menu.visible){menuPage='main';drawMenu();}}
-async async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}ball.position.set(0,.23,1);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
+async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}ball.position.set(0,.23,1);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
 let activeReferenceSpace=null,turnCooldown=0;
 function readThumbstick(gamepad){
   if(!gamepad)return {x:0,y:0};
@@ -156,7 +156,7 @@ function pollLocomotion(session,dt){
   if(Math.abs(turn.x)>.72&&turnCooldown<=0){
     const view=renderer.xr.getCamera(camera),viewerPosition=new THREE.Vector3();
     view.getWorldPosition(viewerPosition);
-    const angle=-Math.sign(turn.x)*Math.PI/6;
+    const angle=Math.sign(turn.x)*Math.PI/6;
     const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle);
     const rotatedViewer=viewerPosition.clone().applyQuaternion(rotation);
     const origin=viewerPosition.clone().sub(rotatedViewer);
