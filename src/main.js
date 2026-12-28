@@ -153,9 +153,9 @@ function playerBadge(parent){
 }
 function makeAvatar(parent,keeper=false){
   const group=new THREE.Group();parent.add(group);
-  const skin=mat(0xb98260,.68),skinShadow=mat(0x86583e),shirt=mat(keeper?0xf1c62e:0x0879cf,.72);
-  const shirtLight=mat(keeper?0xffe36b:0x35b9f5,.66),shorts=mat(keeper?0x202c40:0x172b49,.78);
-  const trim=mat(keeper?0x202c40:0xf3cc58,.6),sock=mat(keeper?0xf2f1e9:0xeaf1fa,.8);
+  const skin=mat(0xb98260,.68),skinShadow=mat(0x86583e),shirt=mat(keeper?0x087fda:0x0879cf,.72);
+  const shirtLight=mat(keeper?0x45d7f0:0x35b9f5,.66),shorts=mat(keeper?0x14263d:0x172b49,.78);
+  const trim=mat(keeper?0x10233b:0xf3cc58,.6),sock=mat(keeper?0x19bbd4:0xeaf1fa,.8);
   const bootMat=mat(0x151923,.52),soleMat=mat(0x292e38,.8),hair=mat(0x241d1a,.95);
   const glove=mat(keeper?0xf5f4e9:0x282c35,.7),eyeWhite=mat(0xffffff,.4),eyeDark=mat(0x22202a,.45);
   // Tailored shirt body with a shaped waist, chest and shoulders.
@@ -230,7 +230,7 @@ function makeAvatar(parent,keeper=false){
 function loadAvatar(_path,parent,keeper=false){return makeAvatar(parent,keeper);}
 const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);
 const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);
-const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);
+const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);keeper.rotation.y=Math.PI;scene.add(keeper);
 loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 let keeperDive=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
@@ -238,18 +238,63 @@ const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){con
 // First-person boots are visual proxies only; no body/foot tracking is used.
 const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
 const virtualBootMaterials=[],virtualFeet=[],footKickTimers=[0,0];
+function makeBootShape(widthScale=1,lengthScale=1){
+  const sh=new THREE.Shape();
+  sh.moveTo(0,-.425*lengthScale);
+  sh.bezierCurveTo(.07*widthScale,-.43*lengthScale,.13*widthScale,-.36*lengthScale,.125*widthScale,-.26*lengthScale);
+  sh.lineTo(.095*widthScale,.035*lengthScale);
+  sh.bezierCurveTo(.09*widthScale,.12*lengthScale,.055*widthScale,.145*lengthScale,0,.145*lengthScale);
+  sh.bezierCurveTo(-.055*widthScale,.145*lengthScale,-.09*widthScale,.12*lengthScale,-.095*widthScale,.035*lengthScale);
+  sh.lineTo(-.125*widthScale,-.26*lengthScale);
+  sh.bezierCurveTo(-.13*widthScale,-.36*lengthScale,-.07*widthScale,-.43*lengthScale,0,-.425*lengthScale);
+  return sh;
+}
+function makeExtrudedBootPart(shape,depth,material,baseY){
+  const geometry=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.012,bevelThickness:.012,curveSegments:12});
+  geometry.rotateX(Math.PI/2);
+  const mesh=new THREE.Mesh(geometry,material);mesh.position.y=baseY;mesh.castShadow=true;mesh.receiveShadow=true;return mesh;
+}
 function createVirtualFoot(x){
   const foot=new THREE.Group();foot.position.x=x;firstPersonFeet.add(foot);
-  const leg=mat(0x101c32,.86),sock=mat(0x23a8cc,.72),boot=mat(0x18bce7,.42),sole=mat(0x10141c,.88),toe=mat(0x101a26,.62);
+  const leg=mat(0x111b2c,.88),sock=mat(0x16d5e6,.68),sockDark=mat(0x0799c2,.8);
+  const boot=mat(0x19bfe2,.4),bootDark=mat(0x087aab,.5),sole=mat(0x101923,.92),toe=mat(0x111821,.5),lace=mat(0xe8ffff,.48);
   virtualBootMaterials.push(boot);
-  addAvatarMesh(foot,new THREE.CapsuleGeometry(.075,.40,7,12),leg,0,.39,.025);
-  addAvatarMesh(foot,new THREE.CylinderGeometry(.077,.078,.10,16),sock,0,.16,.015);
-  addAvatarMesh(foot,new THREE.SphereGeometry(1,24,18),boot,0,.105,-.15);
-  foot.children[foot.children.length-1].scale.set(.125,.078,.235);
-  addAvatarMesh(foot,new THREE.BoxGeometry(.235,.035,.38),sole,0,.045,-.15);
-  addAvatarMesh(foot,new THREE.SphereGeometry(1,20,14),toe,0,.105,-.32);
-  foot.children[foot.children.length-1].scale.set(.093,.060,.09);
-  for(let i=0;i<4;i++)addAvatarMesh(foot,new THREE.BoxGeometry(.064,.009,.014),mat(0xe8faff,.55),0,.173,-.12-i*.045);
+  // Cyan football sock and shin, with knitted cuff and a subtle shin-pad seam.
+  addAvatarMesh(foot,new THREE.CylinderGeometry(.067,.086,.52,24,1),leg,0,.405,.035);
+  addAvatarMesh(foot,new THREE.CylinderGeometry(.082,.068,.31,24,1),sock,0,.34,.018);
+  addAvatarMesh(foot,new THREE.TorusGeometry(.082,.012,8,28),sockDark,0,.49,.018,Math.PI/2,0,0);
+  addAvatarMesh(foot,new THREE.TorusGeometry(.078,.009,8,28),mat(0x70f3fb,.5),0,.455,.018,Math.PI/2,0,0);
+  addAvatarMesh(foot,new THREE.BoxGeometry(.055,.20,.012),sockDark,0,.30,-.067);
+  // Sculpted boot sole, upper and toe: bevelled extrusions rather than primitive blocks.
+  const outline=makeBootShape(1,1);
+  const soleMesh=makeExtrudedBootPart(makeBootShape(1.04,1.015),.05,sole,.058);foot.add(soleMesh);
+  const upperMesh=makeExtrudedBootPart(makeBootShape(.91,.98),.105,boot,.17);foot.add(upperMesh);
+  const heel=addAvatarMesh(foot,new THREE.BoxGeometry(.18,.065,.095),bootDark,0,.095,.075);
+  heel.scale.set(1,.9,1);
+  const toeCap=addAvatarMesh(foot,new THREE.SphereGeometry(1,24,16),toe,0,.142,-.337);
+  toeCap.scale.set(.103,.047,.085);
+  // Instep tongue and crossing laces.
+  addAvatarMesh(foot,new THREE.BoxGeometry(.075,.014,.17),bootDark,0,.203,-.105);
+  for(let i=0;i<5;i++){
+    const z=-.20+i*.037;
+    const laceBar=addAvatarMesh(foot,new THREE.BoxGeometry(.095,.012,.018),lace,0,.211,z);
+    laceBar.rotation.y=i%2===0?-.16:.16;
+  }
+  // Three cyan side stripes on each boot, with a dark heel flash.
+  for(const side of [-1,1]){
+    for(let i=0;i<3;i++){
+      const stripe=addAvatarMesh(foot,new THREE.BoxGeometry(.012,.018,.125),lace,side*(.105-i*.006),.143,-.12+i*.043);
+      stripe.rotation.y=side*.18;
+    }
+    addAvatarMesh(foot,new THREE.BoxGeometry(.014,.045,.10),bootDark,side*.105,.118,.035,0,0,side*.1);
+  }
+  // Replaceable studs on the sole give the boot a proper football silhouette.
+  for(const z of [-.32,-.19,-.05,.075])for(const side of [-1,1]){
+    const stud=addAvatarMesh(foot,new THREE.CylinderGeometry(.018,.014,.045,10),sole,side*.067,.012,z);
+    stud.rotation.x=0;
+  }
+  // A small ankle collar bridges the sock and boot.
+  addAvatarMesh(foot,new THREE.TorusGeometry(.071,.018,8,24),bootDark,0,.19,.01,Math.PI/2,0,0);
   return foot;
 }
 virtualFeet.push(createVirtualFoot(-.19),createVirtualFoot(.19));
@@ -258,10 +303,10 @@ function updateFirstPersonFeet(dt){
   const view=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
   const p=new THREE.Vector3(),q=new THREE.Quaternion();view.getWorldPosition(p);view.getWorldQuaternion(q);
   const yaw=new THREE.Euler().setFromQuaternion(q,'YXZ').y;
-  firstPersonFeet.position.set(p.x,Math.max(.045,p.y-1.48),p.z);
+  firstPersonFeet.position.set(p.x,0,p.z);
   firstPersonFeet.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
   const forward=new THREE.Vector3(0,0,-1).applyQuaternion(firstPersonFeet.quaternion);
-  firstPersonFeet.position.addScaledVector(forward,.18);
+  firstPersonFeet.position.addScaledVector(forward,.20);
   for(let i=0;i<2;i++){
     if(footKickTimers[i]>0)footKickTimers[i]=Math.max(0,footKickTimers[i]-dt);
     const phase=footKickTimers[i]>0?1-footKickTimers[i]/.28:0;
@@ -277,7 +322,7 @@ function kickFromFoot(index){
   if(menu.visible)return;
   const foot=virtualFeet[index];if(!foot)return;
   firstPersonFeet.updateMatrixWorld(true);
-  const toeWorld=new THREE.Vector3(0,.11,-.36);foot.localToWorld(toeWorld);
+  const toeWorld=new THREE.Vector3(0,.14,-.43);foot.localToWorld(toeWorld);
   const delta=ball.position.clone().sub(toeWorld);
   if(delta.length()>1.55)return;
   const forward=new THREE.Vector3(0,0,-1).applyQuaternion(firstPersonFeet.quaternion);forward.y=0;forward.normalize();
