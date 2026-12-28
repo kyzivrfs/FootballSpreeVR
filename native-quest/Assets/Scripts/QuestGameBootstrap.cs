@@ -102,12 +102,16 @@ namespace FootballSpree.NativeQuest
             AddLine(new Vector3(-18f, .012f, -27f), new Vector3(-18f, .012f, 27f), .075f, white);
             AddLine(new Vector3(18f, .012f, -27f), new Vector3(18f, .012f, 27f), .075f, white);
             AddLine(new Vector3(-18f, .012f, 0f), new Vector3(18f, .012f, 0f), .075f, white);
-            var circle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            circle.name = "Centre Circle";
-            circle.transform.position = new Vector3(0f, .012f, 0f);
-            circle.transform.localScale = new Vector3(12f, .006f, 12f);
-            circle.GetComponent<Renderer>().material = white;
-            Destroy(circle.GetComponent<Collider>());
+            var circle = new GameObject("Centre Circle").AddComponent<LineRenderer>();
+            circle.positionCount = 65;
+            circle.useWorldSpace = true;
+            circle.startWidth = circle.endWidth = .065f;
+            circle.material = white;
+            for (int i = 0; i < 65; i++)
+            {
+                float angle = i / 64f * Mathf.PI * 2f;
+                circle.SetPosition(i, new Vector3(Mathf.Cos(angle) * 6f, .02f, Mathf.Sin(angle) * 6f));
+            }
         }
 
         private void BuildGoal(Vector3 origin)
