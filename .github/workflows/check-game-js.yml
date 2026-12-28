@@ -19,3 +19,4 @@ jobs:
           node --check src/model-player-head.js
           node --check src/model-player-data.js
           node --check src/model-keeper-data.js
+          npm run test:models
