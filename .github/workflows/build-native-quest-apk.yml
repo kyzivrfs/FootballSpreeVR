@@ -1,0 +1,43 @@
+name: Build native Meta Quest APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-native-quest:
+    name: Build Unity Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check Unity licence secret
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ]; then
+            echo "::error::Add your Unity licence file contents as the UNITY_LICENSE Actions secret before running this workflow."
+            exit 1
+          fi
+
+      - name: Build Quest APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          projectPath: native-quest
+          unityVersion: 2022.3.62f1
+          targetPlatform: Android
+          buildMethod: FootballSpree.NativeQuest.Editor.QuestAndroidBuild.Build
+          allowDirtyBuild: true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FootballSpree-Native-Quest-APK
+          path: native-quest/Build/FootballSpree-Quest.apk
+          if-no-files-found: error
+          retention-days: 14
