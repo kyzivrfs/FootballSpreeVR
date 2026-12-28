@@ -264,6 +264,7 @@ function makeExtrudedBootPart(shape,depth,material,baseY){
   geometry.rotateX(Math.PI/2);
   const mesh=new THREE.Mesh(geometry,material);mesh.position.y=baseY;mesh.castShadow=true;mesh.receiveShadow=true;return mesh;
 }
+const virtualFootFallbacks=[],importedPlayerLegMeshes=[];
 function createVirtualFoot(x){
   const foot=new THREE.Group();foot.position.x=x;firstPersonFeet.add(foot);
   const fallback=new THREE.Group();foot.add(fallback);virtualFootFallbacks.push(fallback);
@@ -309,7 +310,6 @@ function createVirtualFoot(x){
   return foot;
 }
 virtualFeet.push(createVirtualFoot(-.19),createVirtualFoot(.19));
-const virtualFootFallbacks=[],importedPlayerLegMeshes=[];
 function applyImportedBootStyle(){
   const target=new THREE.Color(bootColors[bootStyle]);
   for(const mesh of importedPlayerLegMeshes){
@@ -333,7 +333,8 @@ function applyImportedBootStyle(){
 createEmbeddedModel('player',THREE).then(model=>{
   const bySide=[[],[]];
   for(const mesh of model.children){
-    const bounds=mesh.geometry.boundingBox||mesh.geometry.computeBoundingBox();
+    mesh.geometry.computeBoundingBox();
+    const bounds=mesh.geometry.boundingBox;
     const centre=(bounds.min.x+bounds.max.x)*.5;
     const side=mesh.name.startsWith('LeftLowerLegMesh')?0:mesh.name.startsWith('RightLowerLegMesh')?1:-1;
     if(side<0)continue;
