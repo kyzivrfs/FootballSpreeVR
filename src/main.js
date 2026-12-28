@@ -117,7 +117,7 @@ function makeGoal(z){
   const net=new THREE.LineSegments(netGeometry,new THREE.LineBasicMaterial({color:0xf4f8ff,transparent:true,opacity:.62,depthWrite:false}));
   net.renderOrder=2;g.add(net);
   for(const x of [-3.12,3.12])for(const y of [.38,2.02]){
-    const face=z<0?0:Math.PI,targetZ=netZ+(z<0?.025:-.025);
+    const face=z<0?0:Math.PI,targetZ=z+(z<0?.025:-.025);
     const redDisk=new THREE.Mesh(new THREE.CircleGeometry(.25,32),mat(0xe52a35,.48));
     redDisk.position.set(x,y,targetZ);redDisk.rotation.y=face;g.add(redDisk);
     const whiteRing=new THREE.Mesh(new THREE.RingGeometry(.16,.21,32),mat(0xffffff,.5));
