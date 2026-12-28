@@ -21,35 +21,30 @@ body::after {
 }
 #launcher {
   position: relative; z-index: 2; min-height: 100vh; width: 100%;
-  display: flex; align-items: center; justify-content: flex-start;
-  padding: clamp(28px, 7vw, 110px);
-  background:
-    linear-gradient(90deg, rgba(2,12,9,.94) 0%, rgba(2,12,9,.72) 34%, rgba(2,12,9,.12) 72%, rgba(2,12,9,.12) 100%),
-    radial-gradient(ellipse at 75% 80%, rgba(31,170,83,.22), transparent 45%);
+  display: flex; align-items: center; justify-content: center;
+  padding: clamp(24px, 6vw, 90px);
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 70%, rgba(31,170,83,.25), transparent 52%), linear-gradient(180deg, rgba(2,12,9,.88), rgba(2,12,9,.62));
 }
-.launch-copy { width: min(520px, 58vw); margin-top: -2vh; }
-.brand-mark { position: absolute; top: 34px; left: clamp(28px, 7vw, 110px); font-size: 19px; font-weight: 950; letter-spacing: .16em; }
+.launch-copy { width: min(720px, 92vw); margin: 0 auto; }
+.brand-mark { position: absolute; top: 30px; left: 0; right: 0; text-align: center; font-size: 17px; font-weight: 950; letter-spacing: .2em; }
 .brand-mark span { color: #53f29b; margin-left: 8px; }
-.eyebrow { color: #75f5aa; font-size: 12px; font-weight: 800; letter-spacing: .28em; margin: 0 0 18px; }
-h1 { margin: 0; font-size: clamp(48px, 8vw, 104px); line-height: .88; letter-spacing: -.065em; font-weight: 1000; text-shadow: 0 8px 35px rgba(0,0,0,.45); }
+.eyebrow { color: #75f5aa; font-size: 12px; font-weight: 800; letter-spacing: .28em; margin: 0 0 22px; }
+h1 { margin: 0; font-size: clamp(42px, 8vw, 88px); line-height: .94; letter-spacing: -.055em; font-weight: 1000; text-shadow: 0 8px 35px rgba(0,0,0,.45); }
 h1 span { color: #67f5a4; }
-.tagline { margin: 24px 0 34px; color: rgba(239,255,246,.78); font-size: 13px; letter-spacing: .24em; font-weight: 700; }
-#vr-button { min-height: 58px; display: flex; align-items: center; }
+.tagline { margin: 24px 0 30px; color: rgba(239,255,246,.78); font-size: 12px; letter-spacing: .2em; font-weight: 700; }
+.loading-track { width: min(340px, 70vw); height: 5px; margin: 0 auto 26px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.14); }
+.loading-track span { display: block; width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#39df83,#b5ffd4); animation: loading-sweep 1.5s ease-in-out infinite; }
+@keyframes loading-sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+#vr-button { min-height: 58px; display: flex; align-items: center; justify-content: center; }
 #vr-button button {
   appearance: none; border: 1px solid rgba(210,255,229,.75); border-radius: 7px;
   padding: 19px 34px; min-width: 210px; color: #06170e;
   background: linear-gradient(135deg, #8bffc0, #39df83);
   box-shadow: 0 0 0 5px rgba(85,244,155,.12), 0 12px 38px rgba(32,223,119,.28);
   font-size: 14px; line-height: 1; font-weight: 950; letter-spacing: .16em;
-  cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+  cursor: pointer;
 }
-#vr-button button:hover { transform: translateY(-2px) scale(1.025); filter: brightness(1.08); box-shadow: 0 0 0 7px rgba(85,244,155,.16), 0 16px 44px rgba(32,223,119,.38); }
-#vr-button button:focus-visible { outline: 3px solid white; outline-offset: 5px; }
-#status { margin-top: 20px; min-height: 1em; color: rgba(225,245,234,.68); font-size: 12px; letter-spacing: .04em; }
-.corner-label { position: absolute; right: 34px; bottom: 28px; color: rgba(238,255,245,.55); font-size: 10px; letter-spacing: .2em; font-weight: 700; }
-@media (max-width: 650px) {
-  #launcher { padding: 28px; background: linear-gradient(90deg, rgba(2,12,9,.9), rgba(2,12,9,.42)), linear-gradient(0deg, rgba(2,12,9,.35), transparent); }
-  .launch-copy { width: 100%; }
-  h1 { font-size: clamp(54px, 15vw, 82px); }
-  .corner-label { right: 22px; bottom: 18px; font-size: 8px; }
-}
+#status { margin: 16px auto 0; min-height: 1em; color: rgba(225,245,234,.78); font-size: 12px; letter-spacing: .04em; }
+.corner-label { position: absolute; right: 0; left: 0; bottom: 26px; text-align: center; color: rgba(238,255,245,.48); font-size: 10px; letter-spacing: .2em; font-weight: 700; }
+@media (max-width: 650px) { #launcher { padding: 24px; } .corner-label { bottom: 16px; font-size: 8px; } }
