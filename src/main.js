@@ -509,7 +509,7 @@ function pulseFootHaptics(handedness,intensity=.25){
     if(result&&typeof result.catch==='function')result.catch(()=>{});
   }catch(error){/* Haptics are optional on some headsets. */}
 }
-function resolveFootBallContacts(){
+function resolveFootBallContacts(dt){
   if(!renderer.xr.isPresenting||menu.visible||(trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5)))return;
   const contactDistance=BALL_RADIUS+.085;
   for(let side=0;side<2;side++){
@@ -519,7 +519,7 @@ function resolveFootBallContacts(){
     const foot=virtualFeet[side];
     if(!history||!history.ready||!foot.visible)continue;
     const toeWorld=foot.localToWorld(new THREE.Vector3(0,.035,-.25));
-    const previousToe=toeWorld.clone().add(history.position.clone().sub(grip.getWorldPosition(new THREE.Vector3())));
+    const previousToe=toeWorld.clone().addScaledVector(history.velocity,-dt);
     const footSegment=toeWorld.clone().sub(previousToe);
     const segmentLengthSq=footSegment.lengthSq();
     const along=segmentLengthSq>.00001?THREE.MathUtils.clamp(ball.position.clone().sub(previousToe).dot(footSegment)/segmentLengthSq,0,1):0;
@@ -878,7 +878,7 @@ function animate(now){
       if(challengeFinished)goalBanner.show('DRILL COMPLETE',penaltyGoals+' / 5 PENALTIES SCORED');
     }
   }else if(!menu.visible){
-    resolveFootBallContacts();
+    resolveFootBallContacts(dt);
     const previousBallPosition=ball.position.clone();
     updateBall(dt);
     updateKeeper(dt,previousBallPosition);
