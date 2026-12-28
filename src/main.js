@@ -233,7 +233,7 @@ function makeAvatar(parent,keeper=false){
 }
 function loadAvatar(_path,parent,keeper=false){return makeAvatar(parent,keeper);}
 const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);
-const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);
+const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);avatar.visible=false; // First-person mode: never render the homemade third-person body.
 status.textContent='Loading player and goalkeeper models…';
 const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);
 const keeperFallback=loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
@@ -251,66 +251,12 @@ const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
 // First-person boots are visual proxies only; no body/foot tracking is used.
 const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
-const virtualBootMaterials=[],virtualFeet=[],footKickTimers=[0,0];
-function makeBootShape(widthScale=1,lengthScale=1){
-  const sh=new THREE.Shape();
-  sh.moveTo(0,-.425*lengthScale);
-  sh.bezierCurveTo(.07*widthScale,-.43*lengthScale,.13*widthScale,-.36*lengthScale,.125*widthScale,-.26*lengthScale);
-  sh.lineTo(.095*widthScale,.035*lengthScale);
-  sh.bezierCurveTo(.09*widthScale,.12*lengthScale,.055*widthScale,.145*lengthScale,0,.145*lengthScale);
-  sh.bezierCurveTo(-.055*widthScale,.145*lengthScale,-.09*widthScale,.12*lengthScale,-.095*widthScale,.035*lengthScale);
-  sh.lineTo(-.125*widthScale,-.26*lengthScale);
-  sh.bezierCurveTo(-.13*widthScale,-.36*lengthScale,-.07*widthScale,-.43*lengthScale,0,-.425*lengthScale);
-  return sh;
-}
-function makeExtrudedBootPart(shape,depth,material,baseY){
-  const geometry=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.012,bevelThickness:.012,curveSegments:12});
-  geometry.rotateX(Math.PI/2);
-  const mesh=new THREE.Mesh(geometry,material);mesh.position.y=baseY;mesh.castShadow=true;mesh.receiveShadow=true;return mesh;
-}
-const virtualFootFallbacks=[],importedPlayerLegMeshes=[];
+const virtualFeet=[],footKickTimers=[0,0],importedPlayerLegMeshes=[];
 function createVirtualFoot(x){
-  const foot=new THREE.Group();foot.position.x=x;firstPersonFeet.add(foot);
-  const fallback=new THREE.Group();foot.add(fallback);virtualFootFallbacks.push(fallback);
-  const leg=mat(0x111b2c,.88),sock=mat(0x16d5e6,.68),sockDark=mat(0x0799c2,.8);
-  const boot=mat(0x19bfe2,.4),bootDark=mat(0x087aab,.5),sole=mat(0x101923,.92),toe=mat(0x111821,.5),lace=mat(0xe8ffff,.48);
-  virtualBootMaterials.push(boot);
-  // Cyan football sock and shin, with knitted cuff and a subtle shin-pad seam.
-  addAvatarMesh(fallback,new THREE.CylinderGeometry(.067,.086,.52,24,1),leg,0,.405,.035);
-  addAvatarMesh(fallback,new THREE.CylinderGeometry(.082,.068,.31,24,1),sock,0,.34,.018);
-  addAvatarMesh(fallback,new THREE.TorusGeometry(.082,.012,8,28),sockDark,0,.49,.018,Math.PI/2,0,0);
-  addAvatarMesh(fallback,new THREE.TorusGeometry(.078,.009,8,28),mat(0x70f3fb,.5),0,.455,.018,Math.PI/2,0,0);
-  addAvatarMesh(fallback,new THREE.BoxGeometry(.055,.20,.012),sockDark,0,.30,-.067);
-  // Sculpted boot sole, upper and toe: bevelled extrusions rather than primitive blocks.
-  const outline=makeBootShape(1,1);
-  const soleMesh=makeExtrudedBootPart(makeBootShape(1.04,1.015),.05,sole,.058);fallback.add(soleMesh);
-  const upperMesh=makeExtrudedBootPart(makeBootShape(.91,.98),.105,boot,.17);fallback.add(upperMesh);
-  const heel=addAvatarMesh(fallback,new THREE.BoxGeometry(.18,.065,.095),bootDark,0,.095,.075);
-  heel.scale.set(1,.9,1);
-  const toeCap=addAvatarMesh(fallback,new THREE.SphereGeometry(1,24,16),toe,0,.142,-.337);
-  toeCap.scale.set(.103,.047,.085);
-  // Instep tongue and crossing laces.
-  addAvatarMesh(fallback,new THREE.BoxGeometry(.075,.014,.17),bootDark,0,.203,-.105);
-  for(let i=0;i<5;i++){
-    const z=-.20+i*.037;
-    const laceBar=addAvatarMesh(fallback,new THREE.BoxGeometry(.095,.012,.018),lace,0,.211,z);
-    laceBar.rotation.y=i%2===0?-.16:.16;
-  }
-  // Three cyan side stripes on each boot, with a dark heel flash.
-  for(const side of [-1,1]){
-    for(let i=0;i<3;i++){
-      const stripe=addAvatarMesh(fallback,new THREE.BoxGeometry(.012,.018,.125),lace,side*(.105-i*.006),.143,-.12+i*.043);
-      stripe.rotation.y=side*.18;
-    }
-    addAvatarMesh(fallback,new THREE.BoxGeometry(.014,.045,.10),bootDark,side*.105,.118,.035,0,0,side*.1);
-  }
-  // Replaceable studs on the sole give the boot a proper football silhouette.
-  for(const z of [-.32,-.19,-.05,.075])for(const side of [-1,1]){
-    const stud=addAvatarMesh(fallback,new THREE.CylinderGeometry(.018,.014,.045,10),sole,side*.067,.012,z);
-    stud.rotation.x=0;
-  }
-  // A small ankle collar bridges the sock and boot.
-  addAvatarMesh(fallback,new THREE.TorusGeometry(.071,.018,8,24),bootDark,0,.19,.01,Math.PI/2,0,0);
+  // Empty attachment point: only the original GLB lower-leg meshes are added here.
+  const foot=new THREE.Group();
+  foot.position.x=x;
+  firstPersonFeet.add(foot);
   return foot;
 }
 virtualFeet.push(createVirtualFoot(-.19),createVirtualFoot(.19));
@@ -349,9 +295,8 @@ createEmbeddedModel('player',THREE).then(model=>{
   }
   if(!bySide[0].length||!bySide[1].length)throw new Error('Player model did not contain both lower legs.');
   bySide.forEach((parts,side)=>parts.forEach(mesh=>virtualFeet[side].add(mesh)));
-  virtualFootFallbacks.forEach(fallback=>fallback.visible=false);
   applyImportedBootStyle();
-}).catch(error=>console.warn('Original player leg model failed to load; using first-person boot fallback.',error));
+}).catch(error=>{console.error('Original player leg model failed to load.',error);status.textContent='Could not load your original player legs: '+error.message;});
 
 let locomotionAmount=0;
 function updateFirstPersonFeet(dt){
@@ -361,7 +306,7 @@ function updateFirstPersonFeet(dt){
   firstPersonFeet.position.set(p.x,0,p.z);
   firstPersonFeet.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
   const forward=new THREE.Vector3(0,0,-1).applyQuaternion(firstPersonFeet.quaternion);
-  firstPersonFeet.position.addScaledVector(forward,.20);
+  firstPersonFeet.position.addScaledVector(forward,.28);
   for(let i=0;i<2;i++){
     if(footKickTimers[i]>0)footKickTimers[i]=Math.max(0,footKickTimers[i]-dt);
     const phase=footKickTimers[i]>0?1-footKickTimers[i]/.28:0;
@@ -389,7 +334,7 @@ function kickFromFoot(index){
   ballVelocity.clampLength(0,27);footKickTimers[index]=.28;
 }
 
-function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});virtualBootMaterials.forEach(m=>m.color.setHex(bootColors[bootStyle]));applyImportedBootStyle();}
+function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();}
 const menuCanvas=document.createElement('canvas');menuCanvas.width=1024;menuCanvas.height=768;const ctx=menuCanvas.getContext('2d'),menuTexture=new THREE.CanvasTexture(menuCanvas);
 const menu=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.02),new THREE.MeshBasicMaterial({map:menuTexture,transparent:true,side:THREE.DoubleSide}));menu.visible=false;scene.add(menu);
 let menuPage='main',menuItems=[];
