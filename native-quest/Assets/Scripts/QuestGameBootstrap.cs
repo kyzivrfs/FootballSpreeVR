@@ -1,7 +1,9 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.XR.Management;
+using UnityEngine.Networking;
 
 namespace FootballSpree.NativeQuest
 {
@@ -87,11 +89,7 @@ namespace FootballSpree.NativeQuest
             _ballBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             _ballBody.interpolation = RigidbodyInterpolation.Interpolate;
 
-            var keeper = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            keeper.name = "Goalkeeper placeholder — native AI port pending";
-            keeper.transform.position = new Vector3(0f, 1f, -25.2f);
-            keeper.transform.localScale = new Vector3(.72f, 1f, .42f);
-            keeper.GetComponent<Renderer>().material = MakeMaterial(new Color(.04f, .42f, .82f));
+            StartCoroutine(LoadEmbeddedModels());
         }
 
         private void BuildPitchMarkings()
@@ -198,6 +196,41 @@ namespace FootballSpree.NativeQuest
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
             return new Material(shader) { color = color };
+        }
+
+        private IEnumerator LoadEmbeddedModels()
+        {
+            yield return LoadModelFile("model-keeper-data.js", "keeper", new Vector3(0f, 0f, -25.2f), Quaternion.identity, null);
+            yield return LoadModelFile("model-player-head.js", "player", Vector3.zero, Quaternion.identity, null);
+            yield return LoadModelFile("model-player-data.js", "player-tail", Vector3.zero, Quaternion.identity, null);
+        }
+
+        private IEnumerator LoadModelFile(string filename, string kind, Vector3 position, Quaternion rotation, Transform parent)
+        {
+            var uri = System.IO.Path.Combine(Application.streamingAssetsPath, filename);
+            using (var request = UnityWebRequest.Get(uri))
+            {
+                yield return request.SendWebRequest();
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("Could not load embedded " + kind + " mesh data: " + request.error);
+                    yield break;
+                }
+                var packedText = request.downloadHandler.text;
+                var match = System.Text.RegularExpressions.Regex.Match(packedText, "=\\s*\\"([^\\"]+)\\"");
+                if (!match.Success)
+                {
+                    Debug.LogWarning("Embedded mesh data was not found in " + filename);
+                    yield break;
+                }
+                var model = Fsp2ModelLoader.Decode(match.Groups[1].Value, kind);
+                if (model == null) yield break;
+                model.transform.position = position;
+                model.transform.rotation = rotation;
+                if (parent != null) model.transform.SetParent(parent, true);
+                if (kind == "keeper") model.name = "Football Spree Original Goalkeeper Model";
+                else model.name = "Football Spree Original Player Legs Model";
+            }
         }
 
         private void FindDevices()
