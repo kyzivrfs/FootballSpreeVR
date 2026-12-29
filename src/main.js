@@ -702,7 +702,7 @@ function drawMenu(){
   menuTexture.needsUpdate=true;
 }drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
-function toggleMenu(){menu.visible=!menu.visible;if(menu.visible){menuPage='main';drawMenu();}}
+function toggleMenu(){menu.visible=!menu.visible;gameAudio.menu();if(menu.visible){menuPage='main';drawMenu();}}
 async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}for(const grip of footControllers){const history=controllerHistory.get(grip);if(history){history.ready=false;history.floorReferenceY=null;history.velocity.set(0,0,0);history.contacting=false;history.cooldown=0;}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
 let activeReferenceSpace=null,turnCooldown=0;
 function readThumbstick(gamepad){
@@ -792,7 +792,7 @@ function selectMenu(c){
   if(/^[A-Z]$/.test(label)&&editingPlayerName.length<16){editingPlayerName+=label;drawMenu();return;}
   return;
  }
- if(label==='Return to Game'){menu.visible=false;return;}
+ if(label==='Return to Game'){gameAudio.menu();menu.visible=false;return;}
  if(label==='Training Drills'){menuPage='training';drawMenu();return;}
  if(label==='Player Profile'){menuPage='profile';drawMenu();return;}
  if(label==='Choose Map'){menuPage='maps';drawMenu();return;}
@@ -809,7 +809,7 @@ function selectMenu(c){
     playerProfile.stats={goals:0,saves:0,shots:0,onTarget:0,games:0};
     savePlayerProfile(playerProfile);refreshPlayerHud();drawMenu();return;
   }
-  if(label==='Back'){menuPage='main';drawMenu();return;}
+  if(label==='Back'){gameAudio.menu();menuPage='main';drawMenu();return;}
   return;
  }
  if(label==='Reset Ball'){resetTrainingBall();menu.visible=false;return;}
@@ -955,7 +955,13 @@ function updateKeeper(dt,previousBallPosition){
     if(eta>=0&&eta<2.2)targetX=ball.position.x+ballVelocity.x*eta;
   }
   targetX=THREE.MathUtils.clamp(targetX,-3.0,3.0);
+  const previousKeeperX=keeper.position.x;
   keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.7+keeperSkill*1.6,dt);
+  const keeperLateralSpeed=(keeper.position.x-previousKeeperX)/Math.max(dt,.001);
+  keeper.userData.animationClock=(keeper.userData.animationClock||0)+dt;
+  const idlePhase=keeper.userData.animationClock;
+  keeper.position.y=Math.sin(idlePhase*2.1)*.018+(keeperDive>0?Math.sin(keeperDive/.4*Math.PI)*.05:0);
+  keeper.rotation.y=THREE.MathUtils.damp(keeper.rotation.y,THREE.MathUtils.clamp(-keeperLateralSpeed*.045,-.2,.2),5,dt);
 
   if(keeperHitCooldown<=0&&ballVelocity.z<-.12){
     const centre=new THREE.Vector3(keeper.position.x,.92,keeperZ);
@@ -993,10 +999,13 @@ function updateKeeper(dt,previousBallPosition){
     }
   }
   if(keeperDive>0){
-    keeper.rotation.z=Math.sin(keeperDive/.4*Math.PI)*keeperDiveSide*.48;
+    const diveAmount=Math.sin((keeperDive/.4)*Math.PI);
+    keeper.rotation.z=diveAmount*keeperDiveSide*.52;
+    keeper.scale.set(1+diveAmount*.075,1-diveAmount*.045,1);
     keeperDive-=dt;
   }else{
     keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);
+    keeper.scale.lerp(new THREE.Vector3(1,1,1),1-Math.exp(-9*dt));
   }
 }
 let last=performance.now();
