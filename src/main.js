@@ -432,7 +432,7 @@ createEmbeddedModel('keeper',THREE).then(model=>{
   keeper.remove(keeperFallback);keeper.add(model);
   keeper.userData.embeddedModel=model;
 }).catch(error=>console.warn('Original goalkeeper model failed to load; using fallback.',error));
-let keeperDive=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=0,shotPower=1,spinAssist=true,comfortVignette=true,keeperSkill=1,turnMode=0;
+const savedSettings=playerProfile.settings??{};\nlet keeperDive=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=Math.max(0,Math.min(4,Number(savedSettings.bootStyle)||0)),shotPower=Math.max(.5,Math.min(2.5,Number(savedSettings.shotPower)||1)),spinAssist=savedSettings.spinAssist!==false,comfortVignette=savedSettings.comfortVignette!==false,keeperSkill=Math.max(0,Math.min(2,Number(savedSettings.keeperSkill??1))),turnMode=0;\nfunction saveGameSettings(){playerProfile.settings={bootStyle,shotPower,spinAssist,comfortVignette,keeperSkill};savePlayerProfile(playerProfile);}
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
 let locomotionAmount=0;
@@ -617,7 +617,7 @@ function resolveFootBallContacts(dt){
     pulseFootHaptics(handedness,THREE.MathUtils.clamp(power/26,.12,.65));
   }
 }
-function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();}
+function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();saveGameSettings();}
 function resetTrainingBall(){
   ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);ball.rotation.set(0,0,0);
   goalResetTimer=0;penaltyShotTimer=0;keeperDive=0;keeper.rotation.set(0,0,0);keeper.position.x=0;
