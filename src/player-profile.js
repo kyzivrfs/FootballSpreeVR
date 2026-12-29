@@ -2,9 +2,9 @@ export const PLAYER_PROFILE_KEY = 'football-spree-vr-profile-v1';
 
 export function sanitisePlayerName(value) {
   const clean = String(value ?? '')
-    .replace(/[\\u0000-\\u001f\\u007f]/g, '')
-    .replace(/[^\\p{L}\\p{N} _.-]/gu, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[^\p{L}\p{N} _.-]/gu, '')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 16);
   return clean || 'Player';
