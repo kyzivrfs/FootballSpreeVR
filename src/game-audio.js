@@ -58,6 +58,8 @@ export function createGameAudio() {
     save() {
       note(240, 105, 0.2, 'triangle', 0.24, 0);
       note(520, 310, 0.13, 'sine', 0.1, 0.07);
-    }
+    },
+    menu() { note(620, 780, 0.075, 'sine', 0.07); },
+    whistle() { note(1320, 1080, 0.25, 'sine', 0.1); }
   };
 }
