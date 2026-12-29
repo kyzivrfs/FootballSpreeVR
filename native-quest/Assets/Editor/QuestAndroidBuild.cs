@@ -26,15 +26,12 @@ namespace FootballSpree.NativeQuest.Editor
 
             ConfigureQuestXR();
 
-            // OpenXR validation reads the serialized global PlayerSettings value.
-            // Set the serialized property directly so the value is present before build validation.
-            var serializedPlayerSettings = PlayerSettings.GetSerializedObject();
-            var inputHandling = serializedPlayerSettings.FindProperty("activeInputHandler");
-            if (inputHandling == null)
-                throw new BuildFailedException("Unity could not locate the Active Input Handling project setting.");
-            inputHandling.intValue = 1; // Input System Package (New)
-            serializedPlayerSettings.ApplyModifiedPropertiesWithoutUndo();
-            serializedPlayerSettings.Update();
+            // Active Input Handling is a global PlayerSettings value. Set it explicitly
+            // for the global settings and Android so OpenXR validation sees the new Input System.
+#pragma warning disable 618
+            PlayerSettings.SetPropertyInt("activeInputHandler", 1, BuildTargetGroup.Unknown);
+            PlayerSettings.SetPropertyInt("activeInputHandler", 1, QuestBuildTargetGroup);
+#pragma warning restore 618
             PlayerSettings.colorSpace = ColorSpace.Linear;
 
             PlayerSettings.productName = "Football Spree";
