@@ -616,6 +616,7 @@ function resetTrainingBall(){
   scoreboardStatus=challengeFinished?(trainingMode==='Timed Challenge'?'TIME UP':'CHALLENGE COMPLETE'):trainingMode==='Timed Challenge'?'TIME '+Math.ceil(timedChallengeRemaining)+'S':trainingMode.toUpperCase();refreshScoreboard();
 }
 function setTrainingMode(mode){
+  gameAudio.whistle();
   trainingMode=mode;penaltyShots=0;penaltyGoals=0;challengeFinished=false;penaltyShotTimer=0;timedChallengeRemaining=60;timedChallengeLastSecond=60;addCareerStats({games:1});
   targetGroup.visible=mode==='Target Practice';
   scoreboardStatus=mode==='Penalty Challenge'?'PENALTIES 0/5':mode==='Timed Challenge'?'TIME 60S':mode.toUpperCase();
