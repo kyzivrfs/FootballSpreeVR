@@ -2,6 +2,9 @@ name: Build native Meta Quest APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - native-quest-port
 
 permissions:
   contents: read
