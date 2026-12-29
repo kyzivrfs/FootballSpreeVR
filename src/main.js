@@ -531,9 +531,24 @@ function updateFirstPersonFeet(dt){
     const soleAnchor=controllerPosition.clone();
     soleAnchor.y=Math.max(0,controllerPosition.y-history.floorReferenceY);
     const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
-    // Give each foot a wider, more expressive range than the raw controller reach.
-    targetPosition.x*=1.28;targetPosition.z*=1.28;targetPosition.y*=1.22;
-    const targetQuaternion=parentQuaternion.clone().multiply(controllerQuaternion);
+    // Expand the controller's usable movement envelope while keeping each foot
+    // anchored to the player's own floor reference.
+    targetPosition.x*=1.62;
+    targetPosition.z*=1.58;
+    targetPosition.y*=1.48;
+    targetPosition.x+=side===0?-.055:.055;
+    // Controller grips can report large wrist roll/pitch angles. Keep the boot
+    // aligned with the player's heading and allow only a controlled ankle tilt.
+    const controllerEuler=new THREE.Euler().setFromQuaternion(controllerQuaternion,'YXZ');
+    const stableControllerRotation=new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(
+        THREE.MathUtils.clamp(controllerEuler.x,-.48,.48),
+        controllerEuler.y,
+        THREE.MathUtils.clamp(controllerEuler.z,-.30,.30),
+        'YXZ'
+      )
+    );
+    const targetQuaternion=parentQuaternion.clone().multiply(stableControllerRotation);
     if(!history.ready){
       foot.position.copy(targetPosition);
       foot.quaternion.copy(targetQuaternion);
@@ -544,7 +559,7 @@ function updateFirstPersonFeet(dt){
       foot.quaternion.slerp(targetQuaternion,smoothing);
       if(dt>0){
         const rawVelocity=controllerPosition.clone().sub(history.position).divideScalar(dt).clampLength(0,16);
-        history.velocity.lerp(rawVelocity.multiplyScalar(1.28),1-Math.exp(-22*dt));
+        history.velocity.lerp(rawVelocity.multiplyScalar(1.58),1-Math.exp(-18*dt));
       }
       history.position.copy(controllerPosition);
     }
