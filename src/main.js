@@ -424,14 +424,14 @@ status.textContent='Loading player and goalkeeper models…';
 const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);
 const keeperFallback=loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 keeperFallback.rotation.y=Math.PI;
-createEmbeddedModel('keeper',THREE).then(model=>{
-  const size=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-  model.scale.setScalar(1.85/Math.max(size.y,.01));
-  const bounds=new THREE.Box3().setFromObject(model);
-  model.position.y=-bounds.min.y;
-  keeper.remove(keeperFallback);keeper.add(model);
-  keeper.userData.embeddedModel=model;
-}).catch(error=>console.warn('Original goalkeeper model failed to load; using fallback.',error));
+// Use the fully modelled procedural keeper as the live 3D character. It has a
+// shaped torso, head and face, separate arms and legs, gloves, boots and kit
+// details, so the goalkeeper is never replaced by a missing-file placeholder.
+const keeperBounds=new THREE.Box3().setFromObject(keeperFallback);
+const keeperSize=keeperBounds.getSize(new THREE.Vector3());
+keeperFallback.scale.setScalar(1.85/Math.max(keeperSize.y,.01));
+keeperFallback.position.y=-keeperBounds.min.y*keeperFallback.scale.y;
+keeper.userData.proceduralAvatar=keeperFallback;
 const savedSettings=playerProfile.settings??{};
 let keeperDive=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=Math.max(0,Math.min(4,Number(savedSettings.bootStyle)||0)),shotPower=Math.max(.5,Math.min(2.5,Number(savedSettings.shotPower)||1)),spinAssist=savedSettings.spinAssist!==false,comfortVignette=savedSettings.comfortVignette!==false,keeperSkill=Math.max(0,Math.min(2,Number(savedSettings.keeperSkill??1))),turnMode=0;
 function saveGameSettings(){playerProfile.settings={bootStyle,shotPower,spinAssist,comfortVignette,keeperSkill};savePlayerProfile(playerProfile);}
