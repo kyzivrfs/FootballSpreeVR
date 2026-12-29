@@ -23,7 +23,6 @@ function safeCount(value) {
 }
 
 export function normalisePlayerProfile(value) {
-  const defaults = createDefaultPlayerProfile();
   const source = value && typeof value === 'object' ? value : {};
   const stats = source.stats && typeof source.stats === 'object' ? source.stats : {};
   return {
@@ -58,7 +57,7 @@ export function savePlayerProfile(profile, storage = globalThis.localStorage) {
 
 export function getPlayerAccuracy(profile) {
   const clean = normalisePlayerProfile(profile);
-  return clean.stats.shots ? clean.stats.onTarget / clean.stats.shots : 0;
+  return clean.stats.shots ? Math.min(1, clean.stats.onTarget / clean.stats.shots) : 0;
 }
 
 export function getPlayerRating(profile) {
