@@ -2,9 +2,9 @@ export const PLAYER_PROFILE_KEY = 'football-spree-vr-profile-v1';
 
 export function sanitisePlayerName(value) {
   const clean = String(value ?? '')
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .replace(/[^\p{L}\p{N} _.-]/gu, '')
-    .replace(/\s+/g, ' ')
+    .replace(/[\\u0000-\\u001f\\u007f]/g, '')
+    .replace(/[^\\p{L}\\p{N} _.-]/gu, '')
+    .replace(/\\s+/g, ' ')
     .trim()
     .slice(0, 16);
   return clean || 'Player';
@@ -13,7 +13,8 @@ export function sanitisePlayerName(value) {
 export function createDefaultPlayerProfile() {
   return {
     name: 'Player',
-    stats: { goals: 0, saves: 0, shots: 0, onTarget: 0, games: 0 }
+    stats: { goals: 0, saves: 0, shots: 0, onTarget: 0, games: 0 },
+    settings: { bootStyle: 0, shotPower: 1, spinAssist: true, comfortVignette: true, keeperSkill: 1 }
   };
 }
 
@@ -25,6 +26,11 @@ function safeCount(value) {
 export function normalisePlayerProfile(value) {
   const source = value && typeof value === 'object' ? value : {};
   const stats = source.stats && typeof source.stats === 'object' ? source.stats : {};
+  const settings = source.settings && typeof source.settings === 'object' ? source.settings : {};
+  const finite = (value, fallback, min, max) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+  };
   return {
     name: sanitisePlayerName(source.name),
     stats: {
@@ -33,6 +39,13 @@ export function normalisePlayerProfile(value) {
       shots: safeCount(stats.shots),
       onTarget: safeCount(stats.onTarget),
       games: safeCount(stats.games)
+    },
+    settings: {
+      bootStyle: Math.round(finite(settings.bootStyle, 0, 0, 4)),
+      shotPower: finite(settings.shotPower, 1, 0.5, 2.5),
+      spinAssist: settings.spinAssist !== false,
+      comfortVignette: settings.comfortVignette !== false,
+      keeperSkill: Math.round(finite(settings.keeperSkill, 1, 0, 2))
     }
   };
 }
