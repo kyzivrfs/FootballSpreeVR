@@ -15,6 +15,7 @@ namespace FootballSpree.NativeQuest
         private Transform _rig;
         private Transform _leftFoot, _rightFoot;
         private Rigidbody _ballBody;
+        private Collider _ballCollider;
         private Vector3 _leftPrevious, _rightPrevious;
         private bool _leftReady, _rightReady;
         private float _leftFloor, _rightFloor;
@@ -82,8 +83,8 @@ namespace FootballSpree.NativeQuest
             ball.transform.position = new Vector3(0f, .105f, -1.15f);
             ball.transform.localScale = Vector3.one * .21f;
             ball.GetComponent<Renderer>().material = MakeMaterial(Color.white);
-            var collider = ball.GetComponent<SphereCollider>();
-            collider.material = new PhysicMaterial("Football Bounce") { bounciness = .48f, dynamicFriction = .48f, staticFriction = .55f, frictionCombine = PhysicMaterialCombine.Average, bounceCombine = PhysicMaterialCombine.Maximum };
+            _ballCollider = ball.GetComponent<Collider>();
+            _ballCollider.material = new PhysicMaterial("Football Bounce") { bounciness = .48f, dynamicFriction = .48f, staticFriction = .55f, frictionCombine = PhysicMaterialCombine.Average, bounceCombine = PhysicMaterialCombine.Maximum };
             _ballBody = ball.AddComponent<Rigidbody>();
             _ballBody.mass = .43f;
             _ballBody.drag = .035f;
@@ -299,11 +300,11 @@ namespace FootballSpree.NativeQuest
             }
             worldPosition.y = Mathf.Max(floor, worldPosition.y);
             foot.position = worldPosition + _head.parent.forward * .12f;
-            if (device.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation)) foot.rotation = rotation * Quaternion.Euler(0f, 0f, 0f);
+            if (device.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation)) foot.rotation = rotation;
             var velocity = (foot.position - previous) / Mathf.Max(Time.deltaTime, .0001f);
-            if (_ballBody != null && cooldown <= 0f)
+            if (_ballCollider != null && cooldown <= 0f)
             {
-                var closest = _ballBody.ClosestPoint(foot.position);
+                var closest = _ballCollider.ClosestPoint(foot.position);
                 if (Vector3.Distance(closest, foot.position) < .13f && velocity.magnitude > .65f)
                 {
                     _ballBody.AddForce(velocity * .78f, ForceMode.Impulse);
