@@ -613,7 +613,7 @@ function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,ind
 function resetTrainingBall(){
   ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);ball.rotation.set(0,0,0);
   goalResetTimer=0;penaltyShotTimer=0;keeperDive=0;keeper.rotation.set(0,0,0);keeper.position.x=0;
-  scoreboardStatus=challengeFinished?(trainingMode==='Timed Challenge'?'TIME UP':'CHALLENGE COMPLETE'):trainingMode.toUpperCase();refreshScoreboard();
+  scoreboardStatus=challengeFinished?(trainingMode==='Timed Challenge'?'TIME UP':'CHALLENGE COMPLETE'):trainingMode==='Timed Challenge'?'TIME '+Math.ceil(timedChallengeRemaining)+'S':trainingMode.toUpperCase();refreshScoreboard();
 }
 function setTrainingMode(mode){
   trainingMode=mode;penaltyShots=0;penaltyGoals=0;challengeFinished=false;penaltyShotTimer=0;timedChallengeRemaining=60;timedChallengeLastSecond=60;addCareerStats({games:1});
