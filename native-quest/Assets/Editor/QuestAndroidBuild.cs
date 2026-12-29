@@ -26,11 +26,15 @@ namespace FootballSpree.NativeQuest.Editor
 
             ConfigureQuestXR();
 
-            // OpenXR on Android requires the new Input System and Linear colour space.
-            // Unity 2022.3 exposes Active Input Handling through the legacy per-platform property API.
-#pragma warning disable 618
-            PlayerSettings.SetPropertyInt("activeInputHandler", 1);
-#pragma warning restore 618
+            // OpenXR validation reads the serialized global PlayerSettings value.
+            // Set the serialized property directly so the value is present before build validation.
+            var serializedPlayerSettings = PlayerSettings.GetSerializedObject();
+            var inputHandling = serializedPlayerSettings.FindProperty("activeInputHandler");
+            if (inputHandling == null)
+                throw new BuildFailedException("Unity could not locate the Active Input Handling project setting.");
+            inputHandling.intValue = 1; // Input System Package (New)
+            serializedPlayerSettings.ApplyModifiedPropertiesWithoutUndo();
+            serializedPlayerSettings.Update();
             PlayerSettings.colorSpace = ColorSpace.Linear;
 
             PlayerSettings.productName = "Football Spree";
