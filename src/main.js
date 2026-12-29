@@ -95,22 +95,24 @@ function makeGoal(z){
   }
   const bar=new THREE.Mesh(new THREE.BoxGeometry(7.5,.15,.15),post);bar.position.y=2.45;g.add(bar);
   // Proper three-dimensional goal net: rear panel, roof and both side panels.
-  const backZ=z+(z<0?-.86:.86),netPositions=[];
+  // Net vertices are local to the goal group: the rear panel sits 0.86m
+  // behind the goal line rather than being offset by the world-space goal Z.
+  const backZ=z<0?-.86:.86,netPositions=[];
   const segment=(ax,ay,az,bx,by,bz)=>{netPositions.push(ax,ay,az,bx,by,bz);};
   const divisionsX=30,divisionsY=10,divisionsZ=4;
   for(let i=0;i<=divisionsX;i++){
     const x=-3.7+7.4*i/divisionsX;
     segment(x,0,backZ,x,2.4,backZ);
-    segment(x,2.4,z,x,2.4,backZ);
+    segment(x,2.4,0,x,2.4,backZ);
   }
   for(let i=0;i<=divisionsY;i++){
     const y=2.4*i/divisionsY;
     segment(-3.7,y,backZ,3.7,y,backZ);
-    segment(-3.7,y,z,-3.7,y,backZ);
-    segment(3.7,y,z,3.7,y,backZ);
+    segment(-3.7,y,0,-3.7,y,backZ);
+    segment(3.7,y,0,3.7,y,backZ);
   }
   for(let i=0;i<=divisionsZ;i++){
-    const depth=z+(backZ-z)*i/divisionsZ;
+    const depth=backZ*i/divisionsZ;
     segment(-3.7,2.4,depth,3.7,2.4,depth);
     segment(-3.7,0,depth,-3.7,2.4,depth);
     segment(3.7,0,depth,3.7,2.4,depth);
@@ -119,8 +121,12 @@ function makeGoal(z){
   netGeometry.setAttribute('position',new THREE.Float32BufferAttribute(netPositions,3));
   const net=new THREE.LineSegments(netGeometry,new THREE.LineBasicMaterial({color:0xf4f8ff,transparent:true,opacity:.62,depthWrite:false}));
   net.renderOrder=2;g.add(net);
+  net.userData.basePositions=new Float32Array(netPositions);
+  net.userData.backZ=backZ;
+  g.userData.net=net;
+  g.userData.netImpact={x:0,y:1.1,strength:0,age:10,frequency:17};
   for(const x of [-3.12,3.12])for(const y of [.38,2.02]){
-    const face=z<0?0:Math.PI,targetZ=z+(z<0?.025:-.025);
+    const face=z<0?0:Math.PI,targetZ=z<0?.025:-.025;
     const redDisk=new THREE.Mesh(new THREE.CircleGeometry(.25,32),mat(0xe52a35,.48));
     redDisk.position.set(x,y,targetZ);redDisk.rotation.y=face;g.add(redDisk);
     const whiteRing=new THREE.Mesh(new THREE.RingGeometry(.16,.21,32),mat(0xffffff,.5));
@@ -130,7 +136,40 @@ function makeGoal(z){
   }
   return g;
 }
-makeGoal(-26);makeGoal(26);
+const goalNets=[makeGoal(-26),makeGoal(26)];
+function hitGoalNet(goal,x,y,speed){
+  const state=goal.userData.netImpact;
+  state.x=THREE.MathUtils.clamp(x,-3.5,3.5);
+  state.y=THREE.MathUtils.clamp(y,.12,2.3);
+  state.strength=THREE.MathUtils.clamp(speed/17,.12,1.65);
+  state.age=0;
+  state.frequency=12+Math.min(12,speed*.8);
+}
+function updateGoalNets(dt){
+  for(const goal of goalNets){
+    const net=goal.userData.net;
+    const state=goal.userData.netImpact;
+    if(!net||state.age>2.4)continue;
+    state.age+=dt;
+    const decay=Math.exp(-2.15*state.age);
+    const positions=net.geometry.attributes.position;
+    const base=net.userData.basePositions;
+    const backZ=net.userData.backZ;
+    const depthSign=Math.sign(backZ);
+    for(let i=0;i<positions.count;i++){
+      const x=base[i*3],y=base[i*3+1],z=base[i*3+2];
+      const depth=THREE.MathUtils.clamp(Math.abs(z/backZ),0,1);
+      const dx=x-state.x,dy=y-state.y;
+      const radiusSq=dx*dx+dy*dy;
+      const influence=Math.exp(-radiusSq/1.35)*depth;
+      const wave=Math.sin(state.age*state.frequency-Math.sqrt(radiusSq)*4.2);
+      const sag=state.strength*.30*influence*decay*wave;
+      positions.setXYZ(i,x,y,z+depthSign*sag);
+    }
+    positions.needsUpdate=true;
+    net.geometry.computeBoundingSphere();
+  }
+}
 // Large multi-tier stadium seating made from instanced seats rather than solid coloured walls.
 function buildStadiumSeats(){
   const seatGeo=new THREE.BoxGeometry(.37,.34,.28);
@@ -313,7 +352,7 @@ for(const side of [-1,1]){
     support.position.set(-24+i*6,8.5,side*46);support.rotation.z=(i%2?-.08:.08);scene.add(support);
   }
 }
-const BALL_RADIUS=.105;
+const BALL_RADIUS=.11;
 const ballGroup=new THREE.Group();scene.add(ballGroup);const ball=new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS,40,32),new THREE.MeshStandardMaterial({map:ballTexture,roughness:.48}));ball.castShadow=true;ball.receiveShadow=true;ballGroup.add(ball);ball.position.set(0,BALL_RADIUS,-.95);const ballVelocity=new THREE.Vector3(),ballSpin=new THREE.Vector3();
 const ballMark=new THREE.Mesh(new THREE.CircleGeometry(BALL_RADIUS*1.2,24),new THREE.MeshBasicMaterial({color:0x101010,transparent:true,opacity:.16}));ballMark.rotation.x=-Math.PI/2;ballMark.position.y=.025;scene.add(ballMark);
 // Built-in footballer and goalkeeper models, with detailed kit and faces.
@@ -925,6 +964,8 @@ function checkGoalCrossing(previousPosition,currentPosition){
     const y=THREE.MathUtils.lerp(previousPosition.y,currentPosition.y,amount);
     if(Math.abs(x)<3.55&&y>BALL_RADIUS&&y<2.34){
       ball.position.set(x,y,goal.z);
+      const netGoal=goalNets[goal.team==='player'?0:1];
+      hitGoalNet(netGoal,x,y,ballVelocity.length());
       registerGoal(goal.team,new THREE.Vector3(x,y,goal.z));
     }else{
       // A shot outside the frame hits the end barrier and stays in play.
@@ -951,7 +992,7 @@ function updateBall(dt){
     if(ball.position.y<r){
       ball.position.y=r;
       if(ballVelocity.y< -1.05){
-        ballVelocity.y=-ballVelocity.y*.38;
+        ballVelocity.y=-ballVelocity.y*.46;
         ballVelocity.x*=.985;ballVelocity.z*=.985;
       }else{
         ballVelocity.y=0;
@@ -963,7 +1004,7 @@ function updateBall(dt){
         // Ground contact couples the visible roll to translation instead of
         // letting the ball slide while its texture spins independently.
         ballSpin.lerp(rollingAngular,.28);
-        ballVelocity.x*=Math.exp(-.38*step);
+        ballVelocity.x*=Math.exp(-.31*step);
         ballVelocity.z*=Math.exp(-.38*step);
         ball.rotateOnWorldAxis(new THREE.Vector3(ballVelocity.z,0,-ballVelocity.x).normalize(),rollingSpeed/r*step);
       }else{
@@ -1055,6 +1096,7 @@ function animate(now){
   pollGamepads(dt);
   updateFirstPersonFeet(dt);
   updateSnowfall(dt,now);
+  updateGoalNets(dt);
   if(goalResetTimer>0){
     goalResetTimer=Math.max(0,goalResetTimer-dt);
     if(goalResetTimer===0){
