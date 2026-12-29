@@ -29,7 +29,7 @@ namespace FootballSpree.NativeQuest.Editor
             // OpenXR on Android requires the new Input System and Linear colour space.
             // Unity 2022.3 exposes Active Input Handling through the legacy per-platform property API.
 #pragma warning disable 618
-            PlayerSettings.SetPropertyInt("activeInputHandler", 1, QuestBuildTargetGroup);
+            PlayerSettings.SetPropertyInt("activeInputHandler", 1);
 #pragma warning restore 618
             PlayerSettings.colorSpace = ColorSpace.Linear;
 
