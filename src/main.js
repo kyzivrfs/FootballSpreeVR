@@ -2,6 +2,8 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
 import {createEmbeddedModel} from './models.js';
 import {loadPlayerProfile,savePlayerProfile,sanitisePlayerName,getPlayerRating,getPlayerAccuracy} from './player-profile.js';
+import {createGameAudio} from './game-audio.js';
+const gameAudio=createGameAudio();
 
 const status=document.querySelector('#status'),host=document.querySelector('#vr-button');
 status.textContent='Starting 3D engine…';
@@ -202,7 +204,7 @@ function addCareerStats(changes){
   savePlayerProfile(playerProfile);
   refreshPlayerHud();
 }
-let trainingMode='Free Play',penaltyShots=0,penaltyGoals=0,challengeFinished=false,penaltyShotTimer=0;
+let trainingMode='Free Play',penaltyShots=0,penaltyGoals=0,challengeFinished=false,penaltyShotTimer=0,timedChallengeRemaining=60,timedChallengeLastSecond=60;
 const targetGroup=new THREE.Group();scene.add(targetGroup);
 const targetZones=[];
 function buildTargetZones(){
@@ -557,7 +559,7 @@ function pulseFootHaptics(handedness,intensity=.25){
   }catch(error){/* Haptics are optional on some headsets. */}
 }
 function resolveFootBallContacts(dt){
-  if(!renderer.xr.isPresenting||menu.visible||(trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5)))return;
+  if(!renderer.xr.isPresenting||menu.visible||((trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5))||(trainingMode==='Timed Challenge'&&challengeFinished)))return;
   const contactDistance=BALL_RADIUS+.085;
   for(let side=0;side<2;side++){
     const handedness=side===0?'left':'right';
@@ -592,6 +594,7 @@ function resolveFootBallContacts(dt){
     const power=THREE.MathUtils.clamp(speed*1.55*shotPower,0,18);
     matchStats.shots++;addCareerStats({shots:1});
     if(trainingMode==='Penalty Challenge'&&!challengeFinished){penaltyShots=Math.min(5,penaltyShots+1);penaltyShotTimer=8;scoreboardStatus='PENALTY '+penaltyShots+'/5';}
+    if(trainingMode==='Timed Challenge'&&!challengeFinished)scoreboardStatus='TIME '+Math.ceil(timedChallengeRemaining)+'S';
     refreshScoreboard();
     ballVelocity.addScaledVector(direction,power);
     ballVelocity.y+=.10+Math.min(1.1,Math.max(0,history.velocity.y)*.34)+speed*.045;
@@ -600,6 +603,7 @@ function resolveFootBallContacts(dt){
       ballSpin.addScaledVector(curve,(side===0?-1:1)*speed*.9);
     }
     ballVelocity.clampLength(0,26);
+    gameAudio.kick(power/18);
     history.contacting=true;
     history.cooldown=.10;
     pulseFootHaptics(handedness,THREE.MathUtils.clamp(power/26,.12,.65));
@@ -609,14 +613,14 @@ function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,ind
 function resetTrainingBall(){
   ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);ball.rotation.set(0,0,0);
   goalResetTimer=0;penaltyShotTimer=0;keeperDive=0;keeper.rotation.set(0,0,0);keeper.position.x=0;
-  scoreboardStatus=challengeFinished?'CHALLENGE COMPLETE':trainingMode.toUpperCase();refreshScoreboard();
+  scoreboardStatus=challengeFinished?(trainingMode==='Timed Challenge'?'TIME UP':'CHALLENGE COMPLETE'):trainingMode.toUpperCase();refreshScoreboard();
 }
 function setTrainingMode(mode){
-  trainingMode=mode;penaltyShots=0;penaltyGoals=0;challengeFinished=false;addCareerStats({games:1});
+  trainingMode=mode;penaltyShots=0;penaltyGoals=0;challengeFinished=false;penaltyShotTimer=0;timedChallengeRemaining=60;timedChallengeLastSecond=60;addCareerStats({games:1});
   targetGroup.visible=mode==='Target Practice';
-  scoreboardStatus=mode==='Penalty Challenge'?'PENALTIES 0/5':mode.toUpperCase();
+  scoreboardStatus=mode==='Penalty Challenge'?'PENALTIES 0/5':mode==='Timed Challenge'?'TIME 60S':mode.toUpperCase();
   resetTrainingBall();refreshScoreboard();
-  goalBanner.show(mode.toUpperCase(),mode==='Target Practice'?'HIT THE GLOWING TARGETS':mode==='Penalty Challenge'?'SCORE AS MANY AS YOU CAN':'FREE KICK ABOUT');
+  goalBanner.show(mode.toUpperCase(),mode==='Target Practice'?'HIT THE GLOWING TARGETS':mode==='Penalty Challenge'?'SCORE AS MANY AS YOU CAN':mode==='Timed Challenge'?'SCORE AS MANY AS POSSIBLE IN 60 SECONDS':'FREE KICK ABOUT');
 }
 const menuCanvas=document.createElement('canvas');menuCanvas.width=1024;menuCanvas.height=768;const ctx=menuCanvas.getContext('2d'),menuTexture=new THREE.CanvasTexture(menuCanvas);
 const menu=new THREE.Mesh(new THREE.PlaneGeometry(1.35,1.02),new THREE.MeshBasicMaterial({map:menuTexture,transparent:true,side:THREE.DoubleSide}));menu.visible=false;scene.add(menu);
@@ -670,7 +674,7 @@ function drawMenu(){
   let options=menuPage==='main'
     ?['Return to Game','Training Drills','Player Profile','Choose Map','Reset Ball','Recalibrate','Change Boots','Settings','Match Stats','Credits']
     :menuPage==='training'
-      ?['Free Play','Target Practice','Penalty Challenge','Back']
+      ?['Free Play','Target Practice','Penalty Challenge','Timed Challenge','Back']
       :menuPage==='profile'
         ?['Edit Player Name: '+playerProfile.name,'Player Rating: '+getPlayerRating(playerProfile),'Career Goals: '+playerProfile.stats.goals,'Career Saves: '+playerProfile.stats.saves,'Career Shots: '+playerProfile.stats.shots,'Shot Accuracy: '+Math.round(getPlayerAccuracy(playerProfile)*100)+'%','Reset Career Stats','Back']
         :menuPage==='stats'
@@ -811,7 +815,7 @@ function selectMenu(c){
  if(label==='Reset Ball'){resetTrainingBall();menu.visible=false;return;}
  if(label==='Back'){menuPage='main';drawMenu();return;}
  if(label==='Recalibrate'){recalibrate();menu.visible=false;return;}
- if(menuPage==='training'&&['Free Play','Target Practice','Penalty Challenge'].includes(label)){setTrainingMode(label);menuPage='main';drawMenu();return;}
+ if(menuPage==='training'&&['Free Play','Target Practice','Penalty Challenge','Timed Challenge'].includes(label)){setTrainingMode(label);menuPage='main';drawMenu();return;}
  if(menuPage==='maps'){changeMap(label);menuPage='main';drawMenu();return;}
  if(menuPage==='boots'){setBoots(['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots'].indexOf(label));menuPage='main';drawMenu();return;}
  if(menuPage==='settings'){
@@ -874,6 +878,7 @@ function registerGoal(team,goalPoint=null){
   }else{
     matchStats.keeperGoals++;scoreboardStatus='OTHER END';goalBanner.show('GOAL!','OTHER END');
   }
+  if(team==='player')gameAudio.goal();
   refreshScoreboard();goalResetTimer=challengeFinished?3.5:2.0;
   ballVelocity.set(0,0,0);ballSpin.set(0,0,0);
 }
@@ -983,7 +988,7 @@ function updateKeeper(dt,previousBallPosition){
       ballSpin.multiplyScalar(.22);ballVelocity.clampLength(0,12);
       keeperHitCooldown=.34;keeperDive=.4;
       keeperDiveSide=Math.sign(normal.x)||1;
-      matchStats.keeperSaves++;matchStats.onTarget++;addCareerStats({saves:1,onTarget:1});scoreboardStatus='KEEPER SAVE';refreshScoreboard();
+      matchStats.keeperSaves++;matchStats.onTarget++;addCareerStats({saves:1,onTarget:1});scoreboardStatus='KEEPER SAVE';refreshScoreboard();gameAudio.save();
       goalBanner.show('SAVED!', 'THE KEEPER GETS THERE');
     }
   }
@@ -1004,7 +1009,7 @@ function animate(now){
     goalResetTimer=Math.max(0,goalResetTimer-dt);
     if(goalResetTimer===0){
       resetTrainingBall();
-      if(challengeFinished)goalBanner.show('DRILL COMPLETE',penaltyGoals+' / 5 PENALTIES SCORED');
+      if(challengeFinished&&trainingMode==='Penalty Challenge')goalBanner.show('DRILL COMPLETE',penaltyGoals+' / 5 PENALTIES SCORED');
     }
   }else if(!menu.visible){
     resolveFootBallContacts(dt);
@@ -1023,6 +1028,20 @@ function animate(now){
       }else{
         resetTrainingBall();goalBanner.show('NEXT PENALTY',(5-penaltyShots)+' SHOTS LEFT');
       }
+    }
+  }
+  if(trainingMode==='Timed Challenge'&&!challengeFinished){
+    timedChallengeRemaining=Math.max(0,timedChallengeRemaining-dt);
+    const shown=Math.ceil(timedChallengeRemaining);
+    if(shown!==timedChallengeLastSecond){
+      timedChallengeLastSecond=shown;
+      scoreboardStatus='TIME '+shown+'S';refreshScoreboard();
+    }
+    if(timedChallengeRemaining===0){
+      challengeFinished=true;scoreboardStatus='TIME UP';
+      ballVelocity.set(0,0,0);ballSpin.set(0,0,0);
+      refreshScoreboard();
+      goalBanner.show('TIME UP',matchStats.playerGoals+' GOALS  •  '+matchStats.keeperSaves+' SAVES');
     }
   }
   if(goalBanner.mesh.visible){
@@ -1047,5 +1066,5 @@ function animate(now){
   renderer.render(scene,camera);
 }
 renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{gameAudio.unlock();activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
 renderer.xr.addEventListener('sessionend',()=>{document.querySelector('#launcher')?.classList.remove('vr-entered');status.textContent='Stadium ready — press Enter VR to play.';});
