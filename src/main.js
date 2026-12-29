@@ -2,6 +2,48 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
 import {createEmbeddedModel} from './models.js';
 
+// Lightweight generated audio: no external audio files or downloads required.
+let audioContext=null,soundEnabled=true;
+function getAudioContext(){
+  if(!soundEnabled)return null;
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return null;
+  if(!audioContext)audioContext=new AudioContextClass();
+  if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+  return audioContext;
+}
+function tone(frequency,endFrequency,duration,volume=.12,type='sine'){
+  const ac=getAudioContext();if(!ac)return;
+  const now=ac.currentTime,osc=ac.createOscillator(),gain=ac.createGain();
+  osc.type=type;osc.frequency.setValueAtTime(frequency,now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(25,endFrequency),now+duration);
+  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.012);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+  osc.connect(gain);gain.connect(ac.destination);osc.start(now);osc.stop(now+duration+.03);
+}
+function noiseBurst(duration=.12,volume=.1,filterFrequency=900){
+  const ac=getAudioContext();if(!ac)return;
+  const length=Math.max(1,Math.floor(ac.sampleRate*duration));
+  const buffer=ac.createBuffer(1,length,ac.sampleRate),data=buffer.getChannelData(0);
+  for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*(1-i/length);
+  const source=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();
+  filter.type='lowpass';filter.frequency.value=filterFrequency;
+  gain.gain.setValueAtTime(volume,ac.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+duration);
+  source.buffer=buffer;source.connect(filter);filter.connect(gain);gain.connect(ac.destination);
+  source.start();source.stop(ac.currentTime+duration);
+}
+const gameSounds={
+  kick(){tone(115,48,.13,.22,'sine');noiseBurst(.055,.11,520);},
+  save(){tone(520,180,.22,.14,'triangle');noiseBurst(.09,.08,1500);},
+  goal(){tone(440,660,.22,.13,'triangle');setTimeout(()=>tone(660,880,.34,.14,'triangle'),150);},
+  menu(){tone(620,760,.07,.045,'sine');},
+  whistle(){tone(1250,1050,.28,.07,'sine');}
+};
+function unlockGameAudio(){getAudioContext();}
+window.addEventListener('pointerdown',unlockGameAudio,{passive:true});
+window.addEventListener('keydown',unlockGameAudio);
+
 const status=document.querySelector('#status'),host=document.querySelector('#vr-button');
 status.textContent='Starting 3D engine…';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x82b6d5);scene.fog=new THREE.Fog(0x82b6d5,48,130);
@@ -549,7 +591,7 @@ function resolveFootBallContacts(dt){
       direction.normalize();
     }
     const power=THREE.MathUtils.clamp(speed*1.55*shotPower,0,18);
-    matchStats.shots++;
+    matchStats.shots++;gameSounds.kick();
     if(trainingMode==='Penalty Challenge'&&!challengeFinished){penaltyShots=Math.min(5,penaltyShots+1);penaltyShotTimer=8;scoreboardStatus='PENALTY '+penaltyShots+'/5';}
     refreshScoreboard();
     ballVelocity.addScaledVector(direction,power);
@@ -591,7 +633,7 @@ function drawMenu(){
  menuPage==='stats'?['Goals: '+matchStats.playerGoals,'Shots: '+matchStats.shots,'On Target: '+matchStats.onTarget,'Saves: '+matchStats.keeperSaves,'Target Points: '+matchStats.targetPoints,'Penalties: '+penaltyGoals+'/'+penaltyShots,'Back']:
  menuPage==='maps'?['Training Ground','Academy Stadium','City Stadium','Indoor Futsal','Back']:
  menuPage==='boots'?['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots','Back']:
- menuPage==='settings'?['Shot Power: '+shotPower.toFixed(1)+'x','Spin Assist: '+(spinAssist?'ON':'OFF'),'Keeper Skill: '+['Easy','Normal','Hard'][keeperSkill],'Comfort Vignette: '+(comfortVignette?'ON':'OFF'),'Back']:
+ menuPage==='settings'?['Shot Power: '+shotPower.toFixed(1)+'x','Spin Assist: '+(spinAssist?'ON':'OFF'),'Keeper Skill: '+['Easy','Normal','Hard'][keeperSkill],'Comfort Vignette: '+(comfortVignette?'ON':'OFF'),'Sound Effects: '+(soundEnabled?'ON':'OFF'),'Back']:
  ['Football Spree','WebXR VR prototype','No body tracking mode','Back'];
  menuItems=[];const rowHeight=menuPage==='main'?56:68;
  options.forEach((label,i)=>{const y=177+i*rowHeight;ctx.fillStyle='#143d3b';ctx.fillRect(55,y,914,50);ctx.strokeStyle='#4ce5a1';ctx.lineWidth=2;ctx.strokeRect(55,y,914,50);ctx.fillStyle='#fff';ctx.font='bold 25px sans-serif';ctx.fillText(label,82,y+34);menuItems.push({y0:y/768,y1:(y+50)/768,label});});
@@ -599,7 +641,7 @@ function drawMenu(){
  menuTexture.needsUpdate;
 }drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
-function toggleMenu(){menu.visible=!menu.visible;if(menu.visible){menuPage='main';drawMenu();}}
+function toggleMenu(){menu.visible=!menu.visible;gameSounds.menu();if(menu.visible){menuPage='main';drawMenu();}}
 async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}for(const grip of footControllers){const history=controllerHistory.get(grip);if(history){history.ready=false;history.floorReferenceY=null;history.velocity.set(0,0,0);history.contacting=false;history.cooldown=0;}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
 let activeReferenceSpace=null,turnCooldown=0;
 function readThumbstick(gamepad){
@@ -678,7 +720,7 @@ function selectMenu(c){
  const hit=new THREE.Raycaster(o,d,0,10).intersectObject(menu)[0];if(!hit)return;
  const v=1-hit.uv.y,item=menuItems.find(x=>v>=x.y0&&v<=x.y1);if(!item)return;
  const label=item.label;
- if(label==='Return to Game'){menu.visible=false;return;}
+ if(label==='Return to Game'){gameSounds.menu();menu.visible=false;return;}
  if(label==='Training Drills'){menuPage='training';drawMenu();return;}
  if(label==='Choose Map'){menuPage='maps';drawMenu();return;}
  if(label==='Change Boots'){menuPage='boots';drawMenu();return;}
@@ -686,12 +728,13 @@ function selectMenu(c){
  if(label==='Match Stats'){menuPage='stats';drawMenu();return;}
  if(label==='Credits'){menuPage='credits';drawMenu();return;}
  if(label==='Reset Ball'){resetTrainingBall();menu.visible=false;return;}
- if(label==='Back'){menuPage='main';drawMenu();return;}
+ if(label==='Back'){gameSounds.menu();menuPage='main';drawMenu();return;}
  if(label==='Recalibrate'){recalibrate();menu.visible=false;return;}
  if(menuPage==='training'&&['Free Play','Target Practice','Penalty Challenge'].includes(label)){setTrainingMode(label);menuPage='main';drawMenu();return;}
  if(menuPage==='maps'){changeMap(label);menuPage='main';drawMenu();return;}
  if(menuPage==='boots'){setBoots(['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots'].indexOf(label));menuPage='main';drawMenu();return;}
  if(menuPage==='settings'){
+  if(label.startsWith('Sound Effects'))soundEnabled=!soundEnabled;
   if(label.startsWith('Shot Power'))shotPower=shotPower>=2.5?0.5:Math.round((shotPower+.5)*10)/10;
   if(label.startsWith('Spin Assist'))spinAssist=!spinAssist;
   if(label.startsWith('Keeper Skill'))keeperSkill=(keeperSkill+1)%3;
@@ -737,6 +780,7 @@ function resolveGoalFrameCollision(previousPosition){
   }
 }
 function registerGoal(team,goalPoint=null){
+  gameSounds.goal();
   if(team==='player'){
     matchStats.playerGoals++;matchStats.onTarget++;
     if(trainingMode==='Target Practice'&&goalPoint){
@@ -827,7 +871,13 @@ function updateKeeper(dt,previousBallPosition){
     if(eta>=0&&eta<2.2)targetX=ball.position.x+ballVelocity.x*eta;
   }
   targetX=THREE.MathUtils.clamp(targetX,-3.0,3.0);
+  const oldKeeperX=keeper.position.x;
   keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.7+keeperSkill*1.6,dt);
+  const keeperMove=(keeper.position.x-oldKeeperX)/Math.max(dt,.001);
+  keeper.userData.animTime=(keeper.userData.animTime||0)+dt;
+  const keeperIdle=Math.sin(keeper.userData.animTime*2.2)*.018;
+  keeper.position.y=keeperIdle+(keeperDive>0?Math.sin(keeperDive/.4*Math.PI)*.055:0);
+  keeper.rotation.y=THREE.MathUtils.damp(keeper.rotation.y,THREE.MathUtils.clamp(-keeperMove*.045,-.18,.18),5,dt);
 
   if(keeperHitCooldown<=0&&ballVelocity.z<-.12){
     const centre=new THREE.Vector3(keeper.position.x,.92,keeperZ);
@@ -858,17 +908,20 @@ function updateKeeper(dt,previousBallPosition){
       ballVelocity.z=Math.max(.65,Math.abs(ballVelocity.z));
       ballVelocity.y=Math.max(.42,ballVelocity.y);
       ballSpin.multiplyScalar(.22);ballVelocity.clampLength(0,12);
-      keeperHitCooldown=.34;keeperDive=.4;
+      keeperHitCooldown=.34;keeperDive=.4;gameSounds.save();
       keeperDiveSide=Math.sign(normal.x)||1;
       matchStats.keeperSaves++;scoreboardStatus='KEEPER SAVE';refreshScoreboard();
       goalBanner.show('SAVED!', 'THE KEEPER GETS THERE');
     }
   }
   if(keeperDive>0){
-    keeper.rotation.z=Math.sin(keeperDive/.4*Math.PI)*keeperDiveSide*.48;
+    const diveProgress=keeperDive/.4;
+    keeper.rotation.z=Math.sin(diveProgress*Math.PI)*keeperDiveSide*.48;
+    keeper.scale.set(1+.07*Math.sin(diveProgress*Math.PI),1-.035*Math.sin(diveProgress*Math.PI),1);
     keeperDive-=dt;
   }else{
     keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);
+    keeper.scale.lerp(new THREE.Vector3(1,1,1),1-Math.exp(-9*dt));
   }
 }
 let last=performance.now();
@@ -923,5 +976,5 @@ function animate(now){
   renderer.render(scene,camera);
 }
 renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{unlockGameAudio();activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
 renderer.xr.addEventListener('sessionend',()=>{document.querySelector('#launcher')?.classList.remove('vr-entered');status.textContent='Stadium ready — press Enter VR to play.';});
