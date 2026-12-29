@@ -51,14 +51,14 @@ function makeGrassTexture(){
     }
   }
   // Broad, broken-up drifts like wind-blown snow on a used football pitch.
-  for(let i=0;i<245;i++){
+  for(let i=0;i<72;i++){
     const x=Math.random()*1024,y=Math.random()*1024;
-    const rx=13+Math.random()*43+(Math.random()>.82?22:0);
-    const ry=8+Math.random()*30+(Math.random()>.86?14:0);
+    const rx=7+Math.random()*21+(Math.random()>.82?10:0);
+    const ry=5+Math.random()*15+(Math.random()>.86?7:0);
     snowDrift(x,y,rx,ry);
   }
   // A fine frost dusting ties the larger drifts into the grass.
-  for(let i=0;i<5200;i++){
+  for(let i=0;i<2600;i++){
     const x=Math.random()*1024,y=Math.random()*1024;
     g.fillStyle=Math.random()>.62?'rgba(245,250,249,.22)':'rgba(7,36,17,.10)';
     const size=.45+Math.random()*1.35;
@@ -509,7 +509,7 @@ function updateFirstPersonFeet(dt){
   firstPersonFeet.position.addScaledVector(forward,.28);
   firstPersonFeet.updateMatrixWorld(true);
   const parentQuaternion=firstPersonFeet.getWorldQuaternion(new THREE.Quaternion()).invert();
-  const smoothing=1-Math.exp(-25*dt);
+  const smoothing=1-Math.exp(-48*dt);
   for(let side=0;side<2;side++){
     const handedness=side===0?'left':'right';
     const grip=footControllerBySide[handedness]||footControllers[side];
@@ -531,6 +531,8 @@ function updateFirstPersonFeet(dt){
     const soleAnchor=controllerPosition.clone();
     soleAnchor.y=Math.max(0,controllerPosition.y-history.floorReferenceY);
     const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
+    // Give each foot a wider, more expressive range than the raw controller reach.
+    targetPosition.x*=1.28;targetPosition.z*=1.28;targetPosition.y*=1.22;
     const targetQuaternion=parentQuaternion.clone().multiply(controllerQuaternion);
     if(!history.ready){
       foot.position.copy(targetPosition);
@@ -542,7 +544,7 @@ function updateFirstPersonFeet(dt){
       foot.quaternion.slerp(targetQuaternion,smoothing);
       if(dt>0){
         const rawVelocity=controllerPosition.clone().sub(history.position).divideScalar(dt).clampLength(0,16);
-        history.velocity.lerp(rawVelocity,1-Math.exp(-14*dt));
+        history.velocity.lerp(rawVelocity.multiplyScalar(1.28),1-Math.exp(-22*dt));
       }
       history.position.copy(controllerPosition);
     }
@@ -562,8 +564,8 @@ function pulseFootHaptics(handedness,intensity=.25){
 }
 function resolveFootBallContacts(dt){
   if(!renderer.xr.isPresenting||menu.visible||((trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5))||(trainingMode==='Timed Challenge'&&challengeFinished)))return;
-  const contactDistance=BALL_RADIUS+.115;
-  const solePoints=[new THREE.Vector3(0,.035,.105),new THREE.Vector3(0,.045,-.065),new THREE.Vector3(0,.035,-.255)];
+  const contactDistance=BALL_RADIUS+.17;
+  const solePoints=[new THREE.Vector3(0,.045,.14),new THREE.Vector3(0,.055,-.075),new THREE.Vector3(0,.045,-.29),new THREE.Vector3(0,.105,-.20)];
   for(let side=0;side<2;side++){
     const handedness=side===0?'left':'right';
     const grip=footControllerBySide[handedness]||footControllers[side];
