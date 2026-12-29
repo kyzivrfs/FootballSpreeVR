@@ -509,7 +509,7 @@ function updateFirstPersonFeet(dt){
   firstPersonFeet.position.addScaledVector(forward,.28);
   firstPersonFeet.updateMatrixWorld(true);
   const parentQuaternion=firstPersonFeet.getWorldQuaternion(new THREE.Quaternion()).invert();
-  const smoothing=1-Math.exp(-48*dt);
+  const smoothing=1-Math.exp(-34*dt);
   for(let side=0;side<2;side++){
     const handedness=side===0?'left':'right';
     const grip=footControllerBySide[handedness]||footControllers[side];
@@ -531,24 +531,26 @@ function updateFirstPersonFeet(dt){
     const soleAnchor=controllerPosition.clone();
     soleAnchor.y=Math.max(0,controllerPosition.y-history.floorReferenceY);
     const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
-    // Expand the controller's usable movement envelope while keeping each foot
-    // anchored to the player's own floor reference.
-    targetPosition.x*=1.62;
-    targetPosition.z*=1.58;
-    targetPosition.y*=1.48;
-    targetPosition.x+=side===0?-.055:.055;
-    // Controller grips can report large wrist roll/pitch angles. Keep the boot
-    // aligned with the player's heading and allow only a controlled ankle tilt.
+    // Let each controller drive its own leg through a broad, independent
+    // movement envelope. Keep the feet separated even when the controllers
+    // cross close to the centre of the player's view.
+    targetPosition.x*=1.85;
+    targetPosition.z*=1.82;
+    targetPosition.y*=1.62;
+    targetPosition.x+=side===0?-.075:.075;
+    // The controllers are being used as feet, not hands: their wrist yaw/roll
+    // must not flip the lower-leg model. The player rig supplies forward yaw;
+    // only a limited ankle pitch is taken from the controller.
     const controllerEuler=new THREE.Euler().setFromQuaternion(controllerQuaternion,'YXZ');
     const stableControllerRotation=new THREE.Quaternion().setFromEuler(
       new THREE.Euler(
-        THREE.MathUtils.clamp(controllerEuler.x,-.48,.48),
-        controllerEuler.y,
-        THREE.MathUtils.clamp(controllerEuler.z,-.30,.30),
+        THREE.MathUtils.clamp(controllerEuler.x,-.58,.58),
+        0,
+        0,
         'YXZ'
       )
     );
-    const targetQuaternion=parentQuaternion.clone().multiply(stableControllerRotation);
+    const targetQuaternion=stableControllerRotation;
     if(!history.ready){
       foot.position.copy(targetPosition);
       foot.quaternion.copy(targetQuaternion);
