@@ -6,7 +6,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test:models": "node tests/check-embedded-models.mjs"
+    "test:models": "node tests/check-embedded-models.mjs && node tests/check-player-profile.mjs"
   },
   "devDependencies": {
     "vite": "^5.4.0"
