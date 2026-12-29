@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
+using UnityEngine.XR.OpenXR.Features.Interactions;
 
 namespace FootballSpree.NativeQuest.Editor
 {
@@ -24,6 +25,10 @@ namespace FootballSpree.NativeQuest.Editor
                 throw new BuildFailedException("Could not switch Unity to the Android build target.");
 
             ConfigureQuestXR();
+
+            // OpenXR on Android requires the new Input System and Linear colour space.
+            PlayerSettings.activeInputHandler = ActiveInputHandling.InputSystemPackage;
+            PlayerSettings.colorSpace = ColorSpace.Linear;
 
             PlayerSettings.productName = "Football Spree";
             PlayerSettings.applicationIdentifier = "com.footballspree.quest.native";
@@ -111,7 +116,12 @@ namespace FootballSpree.NativeQuest.Editor
             if (metaQuestFeature == null)
                 throw new BuildFailedException("The Meta Quest OpenXR feature was not found in the installed OpenXR package.");
 
+            var touchControllerProfile = openXrSettings.GetFeature<OculusTouchControllerProfile>();
+            if (touchControllerProfile == null)
+                throw new BuildFailedException("The Oculus Touch Controller interaction profile was not found.");
+
             metaQuestFeature.enabled = true;
+            touchControllerProfile.enabled = true;
 
             EditorUtility.SetDirty(perTargetSettings);
             EditorUtility.SetDirty(generalSettings);
