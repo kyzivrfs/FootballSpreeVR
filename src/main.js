@@ -1338,7 +1338,7 @@ function showRuntimeError(error){
   g.strokeStyle='#ff657a';g.lineWidth=12;g.strokeRect(8,8,1008,624);
   g.fillStyle='#ff8998';g.font='bold 54px Arial';g.fillText('FOOTBALL SPREE — GAME ERROR',42,84);
   g.fillStyle='#ffffff';g.font='bold 34px Arial';
-  const details=(error?.stack||error?.message||String(error||'Unknown error')).split('\\n').slice(0,9);
+  const details=(error?.stack||error?.message||String(error||'Unknown error')).split('\n').slice(0,9);
   let y=154;
   for(const line of details){
     let remaining=String(line);
