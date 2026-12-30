@@ -4,6 +4,9 @@ import {createEmbeddedModel} from './models.js';
 import {loadPlayerProfile,savePlayerProfile,sanitisePlayerName,getPlayerRating,getPlayerAccuracy} from './player-profile.js';
 import {createGameAudio} from './game-audio.js';
 const gameAudio=createGameAudio();
+// Central SI-unit tuning for the VR football simulation.
+const FOOTBALL_PHYSICS={fixedStep:1/120,gravity:9.81,ballMass:.43,ballRadius:.11,ballRestitution:.65,closeControlSpeed:3,closeControlRestitution:.3,footMovementScale:1.5,footSmoothing:90,maxFootReach:.92,hipHeight:.86,hipHalfWidth:.17,footRadius:.065,footImpulseRestitution:.6,footFriction:.4,tangentialImpulseLimit:.6,spinDecay:.45,airDensity:1.2,dragCoefficient:.25,magnusCoefficientMax:.3,rollingResistance:.38,groundFriction:.72,postRadius:.085,debugCapsules:false,maxBallSpeed:40};
+
 
 const status=document.querySelector('#status'),host=document.querySelector('#vr-button');
 status.textContent='Starting 3D engine…';
@@ -699,75 +702,65 @@ createEmbeddedModel('player',THREE).then(model=>{
 function updateFirstPersonFeet(dt){
   if(!renderer.xr.isPresenting){firstPersonFeet.visible=false;return;}
   firstPersonFeet.visible=true;
-  const view=renderer.xr.getCamera(camera);
-  const p=new THREE.Vector3(),q=new THREE.Quaternion();
+  const view=renderer.xr.getCamera(camera),p=new THREE.Vector3(),q=new THREE.Quaternion();
   view.getWorldPosition(p);view.getWorldQuaternion(q);
   const yaw=new THREE.Euler().setFromQuaternion(q,'YXZ').y;
   firstPersonFeet.position.set(p.x,0,p.z);
   firstPersonFeet.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
-  const forward=new THREE.Vector3(0,0,-1).applyQuaternion(firstPersonFeet.quaternion);
-  firstPersonFeet.position.addScaledVector(forward,.28);
+  firstPersonFeet.position.add(new THREE.Vector3(0,0,-.28).applyQuaternion(firstPersonFeet.quaternion));
   firstPersonFeet.updateMatrixWorld(true);
-  const parentQuaternion=firstPersonFeet.getWorldQuaternion(new THREE.Quaternion()).invert();
-  const smoothing=1-Math.exp(-34*dt);
+  const inverseRoot=firstPersonFeet.getWorldQuaternion(new THREE.Quaternion()).invert();
   for(let side=0;side<2;side++){
-    const handedness=side===0?'left':'right';
-    const grip=footControllerBySide[handedness]||footControllers[side];
-    const foot=virtualFeet[side];
-    const history=grip?controllerHistory.get(grip):null;
+    const hand=side===0?'left':'right',grip=footControllerBySide[hand]||footControllers[side];
+    const history=grip?controllerHistory.get(grip):null,foot=virtualFeet[side];
     if(!grip||!history||!grip.userData.connected){foot.visible=false;continue;}
     foot.visible=true;
-    const controllerPosition=grip.getWorldPosition(new THREE.Vector3());
-    const controllerQuaternion=grip.getWorldQuaternion(new THREE.Quaternion());
-    // Calibrate each controller's resting height as the comfortable floor
-    // position for that foot. Vertical movement is then measured relative to
-    // this baseline: the sole rests on the virtual grass at calibration, lifts
-    // when the controller rises, and never gets pinned to the floor.
-    if(history.floorReferenceY===null){
-      history.floorReferenceY=controllerPosition.y;
-      history.velocity.set(0,0,0);
-      history.position.copy(controllerPosition);
+    const cp=grip.getWorldPosition(new THREE.Vector3()),cq=grip.getWorldQuaternion(new THREE.Quaternion());
+    if(!history.restPosition){
+      history.restPosition=cp.clone();history.floorReferenceY=cp.y;history.position.copy(cp);
+      history.previousFootPosition.copy(cp);history.previousQuaternion.copy(cq);history.ready=false;
     }
-    const soleAnchor=controllerPosition.clone();
-    soleAnchor.y=Math.max(0,controllerPosition.y-history.floorReferenceY);
-    const targetPosition=firstPersonFeet.worldToLocal(soleAnchor);
-    // Let each controller drive its own leg through a broad, independent
-    // movement envelope. Keep the feet separated even when the controllers
-    // cross close to the centre of the player's view.
-    targetPosition.x*=1.85;
-    targetPosition.z*=1.82;
-    targetPosition.y*=1.62;
-    targetPosition.x+=side===0?-.075:.075;
-    // The controllers are being used as feet, not hands: their wrist yaw/roll
-    // must not flip the lower-leg model. The player rig supplies forward yaw;
-    // only a limited ankle pitch is taken from the controller.
-    const controllerEuler=new THREE.Euler().setFromQuaternion(controllerQuaternion,'YXZ');
-    const stableControllerRotation=new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(
-        THREE.MathUtils.clamp(controllerEuler.x,-.58,.58),
-        0,
-        0,
-        'YXZ'
-      )
-    );
-    const targetQuaternion=stableControllerRotation;
-    if(!history.ready){
-      foot.position.copy(targetPosition);
-      foot.quaternion.copy(targetQuaternion);
-      history.position.copy(controllerPosition);
-      history.ready=true;
-    }else{
-      foot.position.lerp(targetPosition,smoothing);
-      foot.quaternion.slerp(targetQuaternion,smoothing);
-      if(dt>0){
-        const rawVelocity=controllerPosition.clone().sub(history.position).divideScalar(dt).clampLength(0,16);
-        history.velocity.lerp(rawVelocity.multiplyScalar(1.58),1-Math.exp(-18*dt));
-      }
-      history.position.copy(controllerPosition);
+    const targetWorld=history.restPosition.clone().add(cp.clone().sub(history.restPosition).multiplyScalar(FOOTBALL_PHYSICS.footMovementScale));
+    targetWorld.y=Math.max(.015,targetWorld.y);
+    const targetLocal=firstPersonFeet.worldToLocal(targetWorld.clone()),sgn=side===0?-1:1;
+    targetLocal.x=THREE.MathUtils.clamp(targetLocal.x,sgn<0?-.88:.04,sgn<0?-.04:.88);
+    targetLocal.z=THREE.MathUtils.clamp(targetLocal.z,-.95,.72);
+    const hip=firstPersonFeet.localToWorld(new THREE.Vector3(sgn*FOOTBALL_PHYSICS.hipHalfWidth,FOOTBALL_PHYSICS.hipHeight,0));
+    const ankle=firstPersonFeet.localToWorld(targetLocal.clone()),reach=ankle.clone().sub(hip);
+    if(reach.length()>FOOTBALL_PHYSICS.maxFootReach){
+      ankle.copy(hip).addScaledVector(reach.normalize(),FOOTBALL_PHYSICS.maxFootReach);
+      ankle.y=Math.max(.015,ankle.y);targetLocal.copy(firstPersonFeet.worldToLocal(ankle));
     }
+    const targetQ=inverseRoot.clone().multiply(cq),alpha=1-Math.exp(-FOOTBALL_PHYSICS.footSmoothing*dt);
+    if(!history.ready){foot.position.copy(targetLocal);foot.quaternion.copy(targetQ);history.ready=true;}
+    else{foot.position.lerp(targetLocal,alpha);foot.quaternion.slerp(targetQ,alpha);}
+    foot.updateMatrixWorld(true);
+    const fw=foot.getWorldPosition(new THREE.Vector3());
+    history.footVelocity.lerp(fw.clone().sub(history.previousFootPosition).divideScalar(Math.max(dt,.0001)),1-Math.exp(-30*dt));
+    history.velocity.copy(history.footVelocity);history.previousFootPosition.copy(fw);history.previousQuaternion.copy(foot.getWorldQuaternion(new THREE.Quaternion()));
     if(history.cooldown>0)history.cooldown=Math.max(0,history.cooldown-dt);
   }
-  firstPersonFeet.updateMatrixWorld(true);
+  firstPersonFeet.updateMatrixWorld(true);updateFootDebugGeometry();
+}
+const footDebugGroup=new THREE.Group();scene.add(footDebugGroup);
+const footDebugLines=[];
+function updateFootDebugGeometry(){
+  footDebugGroup.visible=FOOTBALL_PHYSICS.debugCapsules;
+  if(!FOOTBALL_PHYSICS.debugCapsules)return;
+  while(footDebugLines.length<8){
+    const line=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x55ffb0}));
+    footDebugGroup.add(line);footDebugLines.push(line);
+  }
+  let index=0;
+  for(const foot of virtualFeet){
+    if(!foot.visible)continue;
+    const parts=[[0,.045,.14,0,.045,.035],[0,.055,.035,0,.055,-.13],[0,.045,-.13,0,.045,-.29],[0,.105,-.20,0,.105,-.04]];
+    for(const v of parts){
+      const line=footDebugLines[index++];
+      line.geometry.setFromPoints([foot.localToWorld(new THREE.Vector3(v[0],v[1],v[2])),foot.localToWorld(new THREE.Vector3(v[3],v[4],v[5]))]);line.visible=true;
+    }
+  }
+  for(;index<footDebugLines.length;index++)footDebugLines[index].visible=false;
 }
 function pulseFootHaptics(handedness,intensity=.25){
   const session=renderer.xr.getSession();if(!session)return;
@@ -779,63 +772,54 @@ function pulseFootHaptics(handedness,intensity=.25){
     if(result&&typeof result.catch==='function')result.catch(()=>{});
   }catch(error){/* Haptics are optional on some headsets. */}
 }
+function closestPointOnSegment(point,a,b){
+  const ab=b.clone().sub(a),den=ab.lengthSq(),t=den>1e-8?THREE.MathUtils.clamp(point.clone().sub(a).dot(ab)/den,0,1):0;
+  return a.clone().addScaledVector(ab,t);
+}
+function closestSegmentPair(p1,q1,p2,q2){
+  const d1=q1.clone().sub(p1),d2=q2.clone().sub(p2),r=p1.clone().sub(p2),aa=d1.dot(d1),ee=d2.dot(d2),ff=d2.dot(r);let u=0,v=0;
+  if(aa<=1e-8&&ee<=1e-8)return [p1,p2];
+  if(aa<=1e-8)v=THREE.MathUtils.clamp(ff/ee,0,1);
+  else{const cc=d1.dot(r);if(ee<=1e-8)u=THREE.MathUtils.clamp(-cc/aa,0,1);else{const bb=d1.dot(d2),den=aa*ee-bb*bb;if(den!==0)u=THREE.MathUtils.clamp((bb*ff-cc*ee)/den,0,1);v=(bb*u+ff)/ee;if(v<0){v=0;u=THREE.MathUtils.clamp(-cc/aa,0,1);}else if(v>1){v=1;u=THREE.MathUtils.clamp((bb-cc)/aa,0,1);}}}
+  return [p1.clone().addScaledVector(d1,u),p2.clone().addScaledVector(d2,v)];
+}
 function resolveFootBallContacts(dt){
   if(!renderer.xr.isPresenting||menu.visible||((trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5))||(trainingMode==='Timed Challenge'&&challengeFinished)))return;
-  const contactDistance=BALL_RADIUS+.17;
-  const solePoints=[new THREE.Vector3(0,.045,.14),new THREE.Vector3(0,.055,-.075),new THREE.Vector3(0,.045,-.29),new THREE.Vector3(0,.105,-.20)];
+  const defs=[[new THREE.Vector3(0,.045,.14),new THREE.Vector3(0,.045,.035),.065],[new THREE.Vector3(0,.055,.035),new THREE.Vector3(0,.055,-.13),.075],[new THREE.Vector3(0,.045,-.13),new THREE.Vector3(0,.045,-.29),.065]];
   for(let side=0;side<2;side++){
-    const handedness=side===0?'left':'right';
-    const grip=footControllerBySide[handedness]||footControllers[side];
-    const history=grip?controllerHistory.get(grip):null;
-    const foot=virtualFeet[side];
-    if(!history||!history.ready||!foot.visible)continue;
-    let closestPoint=null,bestDistanceSq=Infinity;
-    for(const localPoint of solePoints){
-      const currentPoint=foot.localToWorld(localPoint.clone());
-      const previousPoint=currentPoint.clone().addScaledVector(history.velocity,-dt);
-      const sweep=currentPoint.clone().sub(previousPoint);
-      const sweepLengthSq=sweep.lengthSq();
-      const along=sweepLengthSq>.000001
-        ?THREE.MathUtils.clamp(ball.position.clone().sub(previousPoint).dot(sweep)/sweepLengthSq,0,1):0;
-      const point=previousPoint.clone().addScaledVector(sweep,along);
-      const distanceSq=ball.position.distanceToSquared(point);
-      if(distanceSq<bestDistanceSq){bestDistanceSq=distanceSq;closestPoint=point;}
+    const hand=side===0?'left':'right',grip=footControllerBySide[hand]||footControllers[side],h=grip?controllerHistory.get(grip):null,foot=virtualFeet[side];
+    if(!h?.ready||!foot.visible||h.cooldown>0)continue;
+    let best=null,bestGap=Infinity;
+    for(const [la,lb,rad] of defs){
+      const a=foot.localToWorld(la.clone()),b=foot.localToWorld(lb.clone()),pa=a.clone().sub(h.footVelocity.clone().multiplyScalar(dt)),pb=b.clone().sub(h.footVelocity.clone().multiplyScalar(dt));
+      const [fp,bp]=closestSegmentPair(pa,pb,ball.position,ball.position),[fc,bc]=closestSegmentPair(a,b,ball.position,ball.position);
+      const oldGap=fp.distanceTo(bp)-rad,newGap=fc.distanceTo(bc)-rad,candidate=newGap<oldGap?[fc,bc,rad]:[fp,bp,rad],gap=Math.min(oldGap,newGap);
+      if(gap<bestGap){bestGap=gap;best=candidate;}
     }
-    const distance=Math.sqrt(bestDistanceSq);
-    if(distance>contactDistance+.2)history.contacting=false;
-    if(distance>contactDistance||history.contacting||history.cooldown>0)continue;
-    const normal=ball.position.clone().sub(closestPoint);
-    if(normal.lengthSq()<.0001)normal.set(0,0,-1);
-    normal.normalize();
-    const relativeVelocity=history.velocity.clone().sub(ballVelocity);
-    const approachSpeed=relativeVelocity.dot(normal);
-    const footSpeed=history.velocity.length();
-    if(approachSpeed<.16||footSpeed<.2)continue;
-    const horizontalVelocity=new THREE.Vector3(history.velocity.x,0,history.velocity.z);
-    const direction=horizontalVelocity.length()>.18
-      ?horizontalVelocity.normalize()
-      :new THREE.Vector3(normal.x,0,normal.z).normalize();
-    if(direction.lengthSq()<.01)direction.set(0,0,-1);
-    const power=THREE.MathUtils.clamp(approachSpeed*1.35*shotPower,0,18);
-    const separation=contactDistance-distance;
-    if(separation>0)ball.position.addScaledVector(normal,Math.min(.055,separation*.55));
-    matchStats.shots++;addCareerStats({shots:1});
-    if(trainingMode==='Penalty Challenge'&&!challengeFinished){penaltyShots=Math.min(5,penaltyShots+1);penaltyShotTimer=8;scoreboardStatus='PENALTY '+penaltyShots+'/5';}
-    if(trainingMode==='Timed Challenge'&&!challengeFinished)scoreboardStatus='TIME '+Math.ceil(timedChallengeRemaining)+'S';
-    refreshScoreboard();
-    ballVelocity.addScaledVector(direction,power);
-    ballVelocity.addScaledVector(normal,Math.min(1.8,approachSpeed*.16));
-    ballVelocity.y+=Math.max(0,history.velocity.y)*.22+Math.max(0,-normal.y)*.12;
-    if(spinAssist){
-      const sideSpin=new THREE.Vector3(-direction.z,0,direction.x);
-      const offCentre=THREE.MathUtils.clamp((closestPoint.x-foot.position.x)*5,-1,1);
-      ballSpin.addScaledVector(sideSpin,(side===0?-1:1)*approachSpeed*(.65+Math.abs(offCentre)*.45));
+    if(!best||bestGap>FOOTBALL_PHYSICS.ballRadius){h.contacting=false;continue;}
+    if(h.contacting)continue;
+    const contact=best[0],n=ball.position.clone().sub(contact);
+    if(n.lengthSq()<1e-8)n.set(0,0,-1);n.normalize();
+    const vRel=h.footVelocity.clone().sub(ballVelocity),vn=vRel.dot(n);
+    if(vn<=0)continue;
+    const restitution=h.footVelocity.length()<FOOTBALL_PHYSICS.closeControlSpeed?FOOTBALL_PHYSICS.closeControlRestitution:FOOTBALL_PHYSICS.footImpulseRestitution;
+    const jn=(1+restitution)*vn/(1/FOOTBALL_PHYSICS.ballMass+1/1.5);
+    const tangent=vRel.clone().addScaledVector(n,-vn),slip=tangent.length();
+    const jtSize=Math.min(FOOTBALL_PHYSICS.tangentialImpulseLimit*jn,FOOTBALL_PHYSICS.footFriction*.43*slip);
+    const jt=slip>1e-6?tangent.multiplyScalar(jtSize/slip):new THREE.Vector3();
+    const impulse=n.clone().multiplyScalar(jn).add(jt);
+    ballVelocity.addScaledVector(impulse,1/FOOTBALL_PHYSICS.ballMass);
+    const inertia=(2/3)*FOOTBALL_PHYSICS.ballMass*FOOTBALL_PHYSICS.ballRadius**2;
+    ballSpin.add(new THREE.Vector3().crossVectors(n.clone().negate().multiplyScalar(FOOTBALL_PHYSICS.ballRadius),jt).multiplyScalar(1/inertia));
+    if(bestGap<0)ball.position.addScaledVector(n,Math.min(.04,-bestGap));
+    const magnitude=impulse.length();
+    if(magnitude>.05){
+      matchStats.shots++;addCareerStats({shots:1});
+      if(trainingMode==='Penalty Challenge'&&!challengeFinished){penaltyShots=Math.min(5,penaltyShots+1);penaltyShotTimer=8;scoreboardStatus='PENALTY '+penaltyShots+'/5';}
+      if(trainingMode==='Timed Challenge'&&!challengeFinished)scoreboardStatus='TIME '+Math.ceil(timedChallengeRemaining)+'S';
+      refreshScoreboard();gameAudio.kick(THREE.MathUtils.clamp(magnitude/8,.08,1));pulseFootHaptics(hand,THREE.MathUtils.clamp(magnitude/12,.12,.65));
     }
-    ballVelocity.clampLength(0,26);
-    gameAudio.kick(power/18);
-    history.contacting=true;
-    history.cooldown=.12;
-    pulseFootHaptics(handedness,THREE.MathUtils.clamp(power/26,.12,.65));
+    h.contacting=true;h.cooldown=.075;
   }
 }
 function setBoots(i){bootStyle=i%bootColors.length;boots.children.forEach((b,index)=>{if(index%2===0)b.material.color.setHex(bootColors[bootStyle]);});applyImportedBootStyle();saveGameSettings();}
@@ -933,7 +917,7 @@ function drawMenu(){
 }drawMenu();
 function changeMap(name){const colors={'Training Ground':0x91c9df,'Academy Stadium':0x82b6d5,'City Stadium':0x9daebd,'Indoor Futsal':0x3c444c};scene.background.setHex(colors[name]??0x82b6d5);pitch.material.color.set(name==='Indoor Futsal'?0x3d4645:name==='Training Ground'?0x3b9145:0x287b3b);scene.fog.color.copy(scene.background);}
 function toggleMenu(){menu.visible=!menu.visible;gameAudio.menu();if(menu.visible){menuPage='main';drawMenu();}}
-async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}for(const grip of footControllers){const history=controllerHistory.get(grip);if(history){history.ready=false;history.floorReferenceY=null;history.velocity.set(0,0,0);history.contacting=false;history.cooldown=0;}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
+async function recalibrate(){const session=renderer.xr.getSession();if(session){try{const base=await session.requestReferenceSpace('local-floor');await new Promise(resolve=>session.requestAnimationFrame((time,frame)=>{const pose=frame.getViewerPose(base);if(pose){const p=pose.transform.position,q=pose.transform.orientation;const yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;const inverseYaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-yaw);const offsetRotation={x:inverseYaw.x,y:inverseYaw.y,z:inverseYaw.z,w:inverseYaw.w};const offset=base.getOffsetReferenceSpace(new XRRigidTransform({x:-p.x,y:0,z:-p.z},offsetRotation));renderer.xr.setReferenceSpace(offset);activeReferenceSpace=offset;}resolve();}));}catch(e){console.warn('Headset recenter unavailable',e);}}for(const grip of footControllers){const history=controllerHistory.get(grip);if(history){history.ready=false;history.restPosition=null;history.floorReferenceY=null;history.velocity.set(0,0,0);history.footVelocity.set(0,0,0);history.contacting=false;history.cooldown=0;}}ball.position.set(0,BALL_RADIUS,-.95);ballVelocity.set(0,0,0);ballSpin.set(0,0,0);status.textContent='Recalibrated — forward direction and floor origin reset.';}
 let activeReferenceSpace=null;
 function readThumbstick(gamepad){
   if(!gamepad)return {x:0,y:0};
@@ -1004,7 +988,7 @@ for(let i=0;i<2;i++){
     grip.userData.connected=false;
     for(const hand of ['left','right'])if(footControllerBySide[hand]===grip)footControllerBySide[hand]=null;
   });
-  controllerHistory.set(grip,{position:new THREE.Vector3(),velocity:new THREE.Vector3(),ready:false,floorReferenceY:null,contacting:false,cooldown:0});
+  controllerHistory.set(grip,{position:new THREE.Vector3(),velocity:new THREE.Vector3(),footVelocity:new THREE.Vector3(),previousFootPosition:new THREE.Vector3(),previousQuaternion:new THREE.Quaternion(),ready:false,restPosition:null,floorReferenceY:null,contacting:false,cooldown:0});
   c.addEventListener('selectstart',()=>{if(menu.visible)selectMenu(c);});
 }
 function selectMenu(c){
@@ -1137,58 +1121,60 @@ function checkGoalCrossing(previousPosition,currentPosition){
     return;
   }
 }
-function updateBall(dt){
-  const r=BALL_RADIUS;
-  const steps=Math.max(1,Math.ceil(dt/.006)),step=dt/steps;
-  for(let i=0;i<steps;i++){
-    const previous=ball.position.clone();
-    const grounded=ball.position.y<=r+.004;
-    ballVelocity.y-=9.81*step;
-    if(!grounded){
-      ballVelocity.multiplyScalar(Math.exp(-.035*step));
-      // Magnus force: sideways lift follows the ball's angular velocity.
-      const magnus=new THREE.Vector3().crossVectors(ballSpin,ballVelocity).multiplyScalar(.0065);
-      ballVelocity.addScaledVector(magnus,step);
-    }
-    ball.position.addScaledVector(ballVelocity,step);
-    if(ball.position.y<r){
-      ball.position.y=r;
-      if(ballVelocity.y< -1.05){
-        ballVelocity.y=-ballVelocity.y*.46;
-        ballVelocity.x*=.985;ballVelocity.z*=.985;
-      }else{
-        ballVelocity.y=0;
-      }
-      const rollingSpeed=Math.hypot(ballVelocity.x,ballVelocity.z);
-      if(rollingSpeed>.001){
-        const rollAxis=new THREE.Vector3(ballVelocity.z,0,-ballVelocity.x).normalize();
-        const rollingAngular=rollAxis.multiplyScalar(rollingSpeed/r);
-        // Ground contact couples the visible roll to translation instead of
-        // letting the ball slide while its texture spins independently.
-        ballSpin.lerp(rollingAngular,.28);
-        ballVelocity.x*=Math.exp(-.31*step);
-        ballVelocity.z*=Math.exp(-.38*step);
-        ball.rotateOnWorldAxis(new THREE.Vector3(ballVelocity.z,0,-ballVelocity.x).normalize(),rollingSpeed/r*step);
-      }else{
-        ballVelocity.x*=Math.exp(-1.8*step);
-        ballVelocity.z*=Math.exp(-1.8*step);
-        ballSpin.multiplyScalar(Math.exp(-3.2*step));
-      }
-    }else{
-      ball.rotation.x+=ballSpin.x*step;
-      ball.rotation.y+=ballSpin.y*step;
-      ball.rotation.z+=ballSpin.z*step;
-      ballSpin.multiplyScalar(Math.exp(-.3*step));
-    }
-    if(Math.abs(ball.position.x)>20.6){ball.position.x=Math.sign(ball.position.x)*20.6;ballVelocity.x*=-.55;ballSpin.z*=-.7;}
-    if(Math.abs(ball.position.z)>30.6){ball.position.z=Math.sign(ball.position.z)*30.6;ballVelocity.z*=-.55;ballSpin.x*=-.7;}
-    resolveGoalFrameCollision(previous);
-    checkGoalCrossing(previous,ball.position.clone());
-    if(goalResetTimer>0)break;
+function resolveBallGroundContact(dt){
+  const r=FOOTBALL_PHYSICS.ballRadius;if(ball.position.y>=r)return;ball.position.y=r;
+  const normal=new THREE.Vector3(0,1,0),vn=ballVelocity.dot(normal);
+  if(vn<0){
+    const e=ballVelocity.length()<FOOTBALL_PHYSICS.closeControlSpeed?FOOTBALL_PHYSICS.closeControlRestitution:FOOTBALL_PHYSICS.ballRestitution;
+    const jn=-(1+e)*vn;ballVelocity.y+=jn;
+    const slip=new THREE.Vector3(ballVelocity.x,0,ballVelocity.z).add(new THREE.Vector3().crossVectors(ballSpin,normal).multiplyScalar(r));
+    const maxJ=FOOTBALL_PHYSICS.groundFriction*jn,mag=slip.length(),jt=mag>1e-6?slip.multiplyScalar(-Math.min(maxJ,.43*mag)/mag):new THREE.Vector3();
+    ballVelocity.addScaledVector(jt,1/FOOTBALL_PHYSICS.ballMass);
+    const I=(2/3)*FOOTBALL_PHYSICS.ballMass*r*r;ballSpin.add(new THREE.Vector3().crossVectors(normal.clone().multiplyScalar(r),jt).multiplyScalar(1/I));
   }
+  const speed=Math.hypot(ballVelocity.x,ballVelocity.z);
+  if(speed>.001){
+    const loss=Math.min(speed,FOOTBALL_PHYSICS.rollingResistance*9.81*dt);
+    ballVelocity.x*=Math.max(0,(speed-loss)/speed);ballVelocity.z*=Math.max(0,(speed-loss)/speed);
+    const axis=new THREE.Vector3(ballVelocity.z,0,-ballVelocity.x).normalize();
+    ballSpin.lerp(axis.multiplyScalar(speed/r),.22);
+  }
+}
+function resolveGoalPosts(){
+  const radius=FOOTBALL_PHYSICS.ballRadius+FOOTBALL_PHYSICS.postRadius;
+  for(const z of [-26,26]){
+    const rods=[[new THREE.Vector3(-3.7,0,z),new THREE.Vector3(-3.7,2.45,z)],[new THREE.Vector3(3.7,0,z),new THREE.Vector3(3.7,2.45,z)],[new THREE.Vector3(-3.7,2.45,z),new THREE.Vector3(3.7,2.45,z)]];
+    for(const [a,b] of rods){
+      const cp=closestPointOnSegment(ball.position,a,b),delta=ball.position.clone().sub(cp),dist=delta.length();
+      if(dist>=radius)continue;if(dist<1e-6)delta.set(0,0,1);else delta.divideScalar(dist);
+      ball.position.copy(cp).addScaledVector(delta,radius);
+      const vn=ballVelocity.dot(delta);if(vn<0)ballVelocity.addScaledVector(delta,-(1+FOOTBALL_PHYSICS.ballRestitution)*vn);
+      ballSpin.multiplyScalar(.82);
+    }
+  }
+}
+function updateBall(dt){
+  const r=FOOTBALL_PHYSICS.ballRadius,previous=ball.position.clone(),speed=ballVelocity.length();
+  ballVelocity.y-=FOOTBALL_PHYSICS.gravity*dt;
+  if(speed>.001){
+    const area=Math.PI*r*r,drag=.5*FOOTBALL_PHYSICS.airDensity*FOOTBALL_PHYSICS.dragCoefficient*area*speed*speed;
+    ballVelocity.addScaledVector(ballVelocity.clone().normalize(),-drag/FOOTBALL_PHYSICS.ballMass*dt);
+    const spinSpeed=ballSpin.length(),liftDir=new THREE.Vector3().crossVectors(ballSpin,ballVelocity);
+    if(spinSpeed>1e-5&&liftDir.lengthSq()>1e-8){
+      const cl=Math.min(FOOTBALL_PHYSICS.magnusCoefficientMax,r*spinSpeed/Math.max(speed,.01));
+      const lift=.5*FOOTBALL_PHYSICS.airDensity*cl*area*speed*speed;
+      ballVelocity.addScaledVector(liftDir.normalize(),lift/FOOTBALL_PHYSICS.ballMass*dt);
+    }
+  }
+  ball.position.addScaledVector(ballVelocity,dt);resolveBallGroundContact(dt);
+  ballSpin.multiplyScalar(Math.exp(-FOOTBALL_PHYSICS.spinDecay*dt));resolveGoalPosts();
+  if(Math.abs(ball.position.x)>20.6){ball.position.x=Math.sign(ball.position.x)*20.6;ballVelocity.x*=-.55;ballSpin.z*=-.7;}
+  if(Math.abs(ball.position.z)>30.6){ball.position.z=Math.sign(ball.position.z)*30.6;ballVelocity.z*=-.55;ballSpin.x*=-.7;}
+  resolveGoalFrameCollision(previous);checkGoalCrossing(previous,ball.position.clone());
+  ball.rotation.x+=ballSpin.x*dt;ball.rotation.y+=ballSpin.y*dt;ball.rotation.z+=ballSpin.z*dt;
   ballMark.position.x=ball.position.x;ballMark.position.z=ball.position.z;
   ballMark.material.opacity=THREE.MathUtils.clamp(.22-ball.position.y*.045,.035,.18);
-  ballVelocity.clampLength(0,29);
+  ballVelocity.clampLength(0,FOOTBALL_PHYSICS.maxBallSpeed);
 }
 function updateKeeper(dt,previousBallPosition){
   const keeperZ=keeper.position.z;
@@ -1252,26 +1238,19 @@ function updateKeeper(dt,previousBallPosition){
     keeper.scale.lerp(new THREE.Vector3(1,1,1),1-Math.exp(-9*dt));
   }
 }
-let last=performance.now();
+let last=performance.now(),physicsAccumulator=0;
 function animate(now){
-  const dt=Math.min((now-last)/1000,.04);last=now;
-  pollGamepads(dt);
-  updateFirstPersonFeet(dt);
-  updateSnowfall(dt,now);
-  updateGoalNets(dt);
-  if(goalResetTimer>0){
-    goalResetTimer=Math.max(0,goalResetTimer-dt);
-    if(goalResetTimer===0){
-      resetTrainingBall();
-      if(challengeFinished&&trainingMode==='Penalty Challenge')goalBanner.show('DRILL COMPLETE',penaltyGoals+' / 5 PENALTIES SCORED');
-    }
-  }else if(!menu.visible){
-    resolveFootBallContacts(dt);
-    const previousBallPosition=ball.position.clone();
-    updateBall(dt);
-    updateKeeper(dt,previousBallPosition);
-  }else{
-    updateKeeper(dt,ball.position.clone());
+  const frameDt=Math.min((now-last)/1000,.05);last=now;
+  pollGamepads(frameDt);updateFirstPersonFeet(frameDt);updateSnowfall(frameDt,now);updateGoalNets(frameDt);
+  physicsAccumulator=Math.min(physicsAccumulator+frameDt,FOOTBALL_PHYSICS.fixedStep*8);
+  while(physicsAccumulator>=FOOTBALL_PHYSICS.fixedStep){
+    const dt=FOOTBALL_PHYSICS.fixedStep;
+    if(goalResetTimer>0){
+      goalResetTimer=Math.max(0,goalResetTimer-dt);
+      if(goalResetTimer===0){resetTrainingBall();if(challengeFinished&&trainingMode==='Penalty Challenge')goalBanner.show('DRILL COMPLETE',penaltyGoals+' / 5 PENALTIES SCORED');}
+    }else if(!menu.visible){resolveFootBallContacts(dt);const previousBallPosition=ball.position.clone();updateBall(dt);updateKeeper(dt,previousBallPosition);}
+    else updateKeeper(dt,ball.position.clone());
+    physicsAccumulator-=dt;
   }
   if(trainingMode==='Penalty Challenge'&&penaltyShotTimer>0&&goalResetTimer<=0){
     penaltyShotTimer=Math.max(0,penaltyShotTimer-dt);
@@ -1320,5 +1299,6 @@ function animate(now){
   renderer.render(scene,camera);
 }
 renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
+addEventListener('keydown',event=>{if(event.code==='KeyD'){FOOTBALL_PHYSICS.debugCapsules=!FOOTBALL_PHYSICS.debugCapsules;updateFootDebugGeometry();}});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{gameAudio.unlock();activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
 renderer.xr.addEventListener('sessionend',()=>{document.querySelector('#launcher')?.classList.remove('vr-entered');status.textContent='Stadium ready — press Enter VR to play.';});
