@@ -1,5 +1,5 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+// VR entry is created below with a guarded WebXR session request.
 import {createEmbeddedModel} from './models.js';
 import {loadPlayerProfile,savePlayerProfile,sanitisePlayerName,getPlayerRating,getPlayerAccuracy} from './player-profile.js';
 import {createGameAudio} from './game-audio.js';
@@ -1314,7 +1314,35 @@ function animate(now){
   }
   renderer.render(scene,camera);
 }
-renderer.setAnimationLoop(animate);host.appendChild(VRButton.createButton(renderer));status.textContent=navigator.xr?'WebXR ready — put on your headset and enter VR.':'Open this page in a compatible VR headset browser over HTTPS.';
+renderer.setAnimationLoop(animate);
+const enterVRButton=document.createElement('button');
+enterVRButton.type='button';
+enterVRButton.textContent='ENTER VR';
+enterVRButton.setAttribute('aria-label','Enter immersive VR');
+enterVRButton.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-width:180px;padding:15px 28px;border:0;border-radius:8px;background:#b8ff45;color:#07130c;font:800 16px/1.1 system-ui,sans-serif;letter-spacing:.08em;cursor:pointer;box-shadow:0 8px 24px #0006;';
+host.replaceChildren(enterVRButton);
+const explainXRError=e=>{const name=e?.name||'Error';const message=e?.message||'The headset browser did not provide more details.';status.textContent='VR could not start ('+name+'): '+message+' Check that this page is open in the Meta Quest Browser and allow VR access.';console.error('FootballSpree WebXR requestSession failed:',e);};
+if(!navigator.xr){enterVRButton.disabled=true;enterVRButton.textContent='VR NOT AVAILABLE';enterVRButton.style.opacity='.55';status.textContent='WebXR is unavailable in this browser. Open FootballSpree in the Meta Quest Browser over HTTPS.';}
+else{
+  status.textContent='Checking headset VR support…';
+  navigator.xr.isSessionSupported('immersive-vr').then(supported=>{
+    if(!supported){enterVRButton.disabled=true;enterVRButton.textContent='VR NOT SUPPORTED';enterVRButton.style.opacity='.55';status.textContent='This browser or device does not support immersive VR. Open the game in the Meta Quest Browser.';}
+    else status.textContent='Headset ready — press ENTER VR.';
+  }).catch(explainXRError);
+  enterVRButton.addEventListener('click',async()=>{
+    if(enterVRButton.disabled||renderer.xr.isPresenting)return;
+    enterVRButton.disabled=true;enterVRButton.textContent='STARTING VR…';status.textContent='Requesting VR session from the headset…';
+    try{
+      const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+      const enabled=session.enabledFeatures;
+      renderer.xr.setReferenceSpaceType(enabled&&enabled.has('local-floor')?'local-floor':'local');
+      await renderer.xr.setSession(session);
+      session.addEventListener('end',()=>{enterVRButton.disabled=false;enterVRButton.textContent='ENTER VR';},{once:true});
+    }catch(e){
+      enterVRButton.disabled=false;enterVRButton.textContent='TRY ENTERING VR AGAIN';explainXRError(e);
+    }
+  });
+}
 addEventListener('keydown',event=>{if(event.code==='KeyD'){FOOTBALL_PHYSICS.debugCapsules=!FOOTBALL_PHYSICS.debugCapsules;updateFootDebugGeometry();}});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{gameAudio.unlock();activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
 renderer.xr.addEventListener('sessionend',()=>{document.querySelector('#launcher')?.classList.remove('vr-entered');status.textContent='Stadium ready — press Enter VR to play.';});
