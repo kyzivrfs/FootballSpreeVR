@@ -625,16 +625,41 @@ const player=new THREE.Group();player.position.set(0,0,4.8);scene.add(player);
 const avatar=loadAvatar('./assets/Football-Spree-mannequin-v2.glb',player,false);avatar.visible=false; // First-person mode: never render the homemade third-person body.
 status.textContent='Loading player and goalkeeper models…';
 const keeper=new THREE.Group();keeper.position.set(0,0,-24.5);scene.add(keeper);
+// Keep a procedural emergency fallback hidden. The live keeper is loaded from
+// the user's supplied Football-Spree-AI-mannequin GLB, embedded in model data.
 const keeperFallback=loadAvatar('./assets/Football-Spree-AI-mannequin.glb',keeper,true);
 keeperFallback.rotation.y=Math.PI;
-// Use the fully modelled procedural keeper as the live 3D character. It has a
-// shaped torso, head and face, separate arms and legs, gloves, boots and kit
-// details, so the goalkeeper is never replaced by a missing-file placeholder.
 const keeperBounds=new THREE.Box3().setFromObject(keeperFallback);
 const keeperSize=keeperBounds.getSize(new THREE.Vector3());
 keeperFallback.scale.setScalar(1.85/Math.max(keeperSize.y,.01));
 keeperFallback.position.y=-keeperBounds.min.y*keeperFallback.scale.y;
+keeperFallback.visible=false;
 keeper.userData.proceduralAvatar=keeperFallback;
+createEmbeddedModel('keeper',THREE).then(model=>{
+  const bounds=new THREE.Box3().setFromObject(model);
+  if(bounds.isEmpty())throw new Error('The embedded goalkeeper model contains no visible geometry.');
+  const size=bounds.getSize(new THREE.Vector3());
+  const scale=1.85/Math.max(size.y,.001);
+  model.scale.setScalar(scale);
+  model.position.y=-bounds.min.y*scale;
+  model.rotation.y=Math.PI;
+  model.traverse(child=>{
+    if(child.isMesh){
+      child.castShadow=true;
+      child.receiveShadow=true;
+    }
+  });
+  keeper.add(model);
+  keeperFallback.visible=false;
+  keeper.userData.originalAvatar=model;
+  keeper.userData.originalModelLoaded=true;
+  console.info('Loaded supplied Football Spree goalkeeper model:',model.children.length,'mesh parts');
+}).catch(error=>{
+  console.error('Supplied goalkeeper model failed to load:',error);
+  keeperFallback.visible=true;
+  keeper.userData.originalModelLoaded=false;
+  status.textContent='Your goalkeeper model could not load: '+error.message;
+});
 const savedSettings=playerProfile.settings??{};
 let keeperDive=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=Math.max(0,Math.min(4,Number(savedSettings.bootStyle)||0)),shotPower=Math.max(.5,Math.min(2.5,Number(savedSettings.shotPower)||1)),spinAssist=savedSettings.spinAssist!==false,comfortVignette=savedSettings.comfortVignette!==false,keeperSkill=Math.max(0,Math.min(2,Number(savedSettings.keeperSkill??1))),turnMode=0;
 function saveGameSettings(){playerProfile.settings={bootStyle,shotPower,spinAssist,comfortVignette,keeperSkill};savePlayerProfile(playerProfile);}
