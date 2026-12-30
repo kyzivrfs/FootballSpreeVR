@@ -737,6 +737,16 @@ function updateFirstPersonFeet(dt){
     foot.updateMatrixWorld(true);
     const fw=foot.getWorldPosition(new THREE.Vector3());
     history.footVelocity.lerp(fw.clone().sub(history.previousFootPosition).divideScalar(Math.max(dt,.0001)),1-Math.exp(-30*dt));
+    const capsuleLocals=[[new THREE.Vector3(0,.045,.14),new THREE.Vector3(0,.045,.035)],[new THREE.Vector3(0,.055,.035),new THREE.Vector3(0,.055,-.13)],[new THREE.Vector3(0,.045,-.13),new THREE.Vector3(0,.045,-.29)],[new THREE.Vector3(0,.20,0),new THREE.Vector3(0,.65,0)]];
+    const currentCapsules=capsuleLocals.map(([la,lb],i)=>({a:foot.localToWorld(la.clone()),b:foot.localToWorld(lb.clone()),radius:i===3?FOOTBALL_PHYSICS.shinRadius:FOOTBALL_PHYSICS.footRadius}));
+    if(history.previousCapsules.length===currentCapsules.length){
+      for(let i=0;i<currentCapsules.length;i++){
+        const prev=history.previousCapsules[i],cur=currentCapsules[i];
+        cur.velocity=cur.a.clone().add(cur.b).multiplyScalar(.5).sub(prev.a.clone().add(prev.b).multiplyScalar(.5)).divideScalar(Math.max(dt,.0001));
+      }
+    }else currentCapsules.forEach(c=>c.velocity.set(0,0,0));
+    history.previousCapsules=currentCapsules.map(c=>({a:c.a.clone(),b:c.b.clone()}));
+    history.capsules=currentCapsules;
     history.velocity.copy(history.footVelocity);history.previousFootPosition.copy(fw);history.previousQuaternion.copy(foot.getWorldQuaternion(new THREE.Quaternion()));
     if(history.cooldown>0)history.cooldown=Math.max(0,history.cooldown-dt);
   }
@@ -754,7 +764,7 @@ function updateFootDebugGeometry(){
   let index=0;
   for(const foot of virtualFeet){
     if(!foot.visible)continue;
-    const parts=[[0,.045,.14,0,.045,.035],[0,.055,.035,0,.055,-.13],[0,.045,-.13,0,.045,-.29],[0,.105,-.20,0,.105,-.04]];
+    const parts=[[0,.045,.14,0,.045,.035],[0,.055,.035,0,.055,-.13],[0,.045,-.13,0,.045,-.29],[0,.20,0,0,.65,0]];
     for(const v of parts){
       const line=footDebugLines[index++];
       line.geometry.setFromPoints([foot.localToWorld(new THREE.Vector3(v[0],v[1],v[2])),foot.localToWorld(new THREE.Vector3(v[3],v[4],v[5]))]);line.visible=true;
@@ -785,15 +795,20 @@ function closestSegmentPair(p1,q1,p2,q2){
 }
 function resolveFootBallContacts(dt){
   if(!renderer.xr.isPresenting||menu.visible||((trainingMode==='Penalty Challenge'&&(challengeFinished||penaltyShots>=5))||(trainingMode==='Timed Challenge'&&challengeFinished)))return;
-  const defs=[[new THREE.Vector3(0,.045,.14),new THREE.Vector3(0,.045,.035),.065],[new THREE.Vector3(0,.055,.035),new THREE.Vector3(0,.055,-.13),.075],[new THREE.Vector3(0,.045,-.13),new THREE.Vector3(0,.045,-.29),.065]];
+  const defs=[[new THREE.Vector3(0,.045,.14),new THREE.Vector3(0,.045,.035),.065],[new THREE.Vector3(0,.055,.035),new THREE.Vector3(0,.055,-.13),.075],[new THREE.Vector3(0,.045,-.13),new THREE.Vector3(0,.045,-.29),.065],[new THREE.Vector3(0,.20,0),new THREE.Vector3(0,.65,0),.075]];
   for(let side=0;side<2;side++){
     const hand=side===0?'left':'right',grip=footControllerBySide[hand]||footControllers[side],h=grip?controllerHistory.get(grip):null,foot=virtualFeet[side];
     if(!h?.ready||!foot.visible||h.cooldown>0)continue;
     let best=null,bestGap=Infinity;
     for(const [la,lb,rad] of defs){
-      const a=foot.localToWorld(la.clone()),b=foot.localToWorld(lb.clone()),pa=a.clone().sub(h.footVelocity.clone().multiplyScalar(dt)),pb=b.clone().sub(h.footVelocity.clone().multiplyScalar(dt));
-      const [fp,bp]=closestSegmentPair(pa,pb,ball.position,ball.position),[fc,bc]=closestSegmentPair(a,b,ball.position,ball.position);
-      const oldGap=fp.distanceTo(bp)-rad,newGap=fc.distanceTo(bc)-rad,candidate=newGap<oldGap?[fc,bc,rad]:[fp,bp,rad],gap=Math.min(oldGap,newGap);
+      const a=foot.localToWorld(la.clone()),b=foot.localToWorld(lb.clone()),old=h.previousCapsules[defs.indexOf(defs.find(d=>d[0]===la))];
+      const prior=old??{a:a.clone().sub(h.footVelocity.clone().multiplyScalar(dt)),b:b.clone().sub(h.footVelocity.clone().multiplyScalar(dt))};
+      let candidate=null,gap=Infinity;
+      for(const alpha of [0,.5,1]){
+        const sa=prior.a.clone().lerp(a,alpha),sb=prior.b.clone().lerp(b,alpha);
+        const [fp,bp]=closestSegmentPair(sa,sb,ball.position,ball.position),dist=fp.distanceTo(bp)-rad;
+        if(dist<gap) {gap=dist;candidate=[fp,bp,rad];}
+      }
       if(gap<bestGap){bestGap=gap;best=candidate;}
     }
     if(!best||bestGap>FOOTBALL_PHYSICS.ballRadius){h.contacting=false;continue;}
@@ -988,7 +1003,7 @@ for(let i=0;i<2;i++){
     grip.userData.connected=false;
     for(const hand of ['left','right'])if(footControllerBySide[hand]===grip)footControllerBySide[hand]=null;
   });
-  controllerHistory.set(grip,{position:new THREE.Vector3(),velocity:new THREE.Vector3(),footVelocity:new THREE.Vector3(),previousFootPosition:new THREE.Vector3(),previousQuaternion:new THREE.Quaternion(),ready:false,restPosition:null,floorReferenceY:null,contacting:false,cooldown:0});
+  controllerHistory.set(grip,{position:new THREE.Vector3(),velocity:new THREE.Vector3(),footVelocity:new THREE.Vector3(),previousFootPosition:new THREE.Vector3(),previousQuaternion:new THREE.Quaternion(),ready:false,restPosition:null,floorReferenceY:null,contacting:false,cooldown:0,previousCapsules:[]});
   c.addEventListener('selectstart',()=>{if(menu.visible)selectMenu(c);});
 }
 function selectMenu(c){
