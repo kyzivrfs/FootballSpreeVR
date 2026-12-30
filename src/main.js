@@ -1269,7 +1269,7 @@ function animate(now){
     physicsAccumulator-=dt;
   }
   if(trainingMode==='Penalty Challenge'&&penaltyShotTimer>0&&goalResetTimer<=0){
-    penaltyShotTimer=Math.max(0,penaltyShotTimer-dt);
+    penaltyShotTimer=Math.max(0,penaltyShotTimer-frameDt);
     if(penaltyShotTimer===0){
       if(penaltyShots>=5){
         challengeFinished=true;scoreboardStatus='CHALLENGE COMPLETE';refreshScoreboard();
