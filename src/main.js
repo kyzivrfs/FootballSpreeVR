@@ -1416,13 +1416,22 @@ else{
   enterVRButton.addEventListener('click',async()=>{
     if(enterVRButton.disabled||renderer.xr.isPresenting)return;
     enterVRButton.disabled=true;enterVRButton.textContent='STARTING VR…';status.textContent='Requesting VR session from the headset…';
+    let session=null;
     try{
-      const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
-      const enabled=session.enabledFeatures;
-      renderer.xr.setReferenceSpaceType(enabled&&enabled.has('local-floor')?'local-floor':'local');
+      session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+      // XRSession.enabledFeatures is an array (FrozenArray), not a Set.
+      // Calling .has() here throws after the headset enters VR but before
+      // Three.js receives the session, leaving the headset with a black view.
+      const enabledFeatures=Array.from(session.enabledFeatures||[]);
+      const referenceSpaceType=enabledFeatures.includes('local-floor')?'local-floor':'local';
+      renderer.xr.setReferenceSpaceType(referenceSpaceType);
       await renderer.xr.setSession(session);
       session.addEventListener('end',()=>{enterVRButton.disabled=false;enterVRButton.textContent='ENTER VR';},{once:true});
     }catch(e){
+      // Do not leave the headset inside a session that Three.js failed to own.
+      if(session){
+        try{await session.end();}catch(endError){console.warn('Could not close the failed WebXR session:',endError);}
+      }
       enterVRButton.disabled=false;enterVRButton.textContent='TRY ENTERING VR AGAIN';explainXRError(e);
     }
   });
