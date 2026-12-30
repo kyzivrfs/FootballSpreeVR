@@ -193,6 +193,60 @@ function buildStadiumSeats(){
   seats.instanceMatrix.needsUpdate=true;if(seats.instanceColor)seats.instanceColor.needsUpdate=true;scene.add(seats);
 }
 buildStadiumSeats();
+
+// Stadium architecture, concourse fascia and FootballSpree branded advertising.
+function makeBrandTexture(){
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;
+  const g=canvas.getContext('2d');
+  const gradient=g.createLinearGradient(0,0,1024,256);
+  gradient.addColorStop(0,'#06162b');gradient.addColorStop(.5,'#0b3150');gradient.addColorStop(1,'#06162b');
+  g.fillStyle=gradient;g.fillRect(0,0,1024,256);
+  g.strokeStyle='#28c7ff';g.lineWidth=10;g.strokeRect(7,7,1010,242);
+  // A football crest mark and a clear FootballSpree wordmark until the supplied
+  // official logo artwork is available as an image asset in the repository.
+  g.beginPath();g.arc(128,128,78,0,Math.PI*2);g.fillStyle='#eaf8ff';g.fill();
+  g.beginPath();g.arc(128,128,29,0,Math.PI*2);g.fillStyle='#07182b';g.fill();
+  for(let i=0;i<5;i++){
+    const a=-Math.PI/2+i*Math.PI*2/5;
+    g.beginPath();g.arc(128+Math.cos(a)*49,128+Math.sin(a)*49,13,0,Math.PI*2);g.fill();
+  }
+  g.fillStyle='#8df6bb';g.font='900 76px Arial';g.textAlign='left';g.fillText('FOOTBALL',245,112);
+  g.fillStyle='#ffffff';g.font='900 91px Arial';g.fillText('SPREE',245,205);
+  g.fillStyle='#55cfff';g.fillRect(245,222,680,7);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();return texture;
+}
+const brandTexture=makeBrandTexture();
+const brandMaterial=new THREE.MeshBasicMaterial({map:brandTexture,side:THREE.DoubleSide});
+function addBrandBanner(x,y,z,rotation=0,width=8.2,height=1.9){
+  const banner=new THREE.Mesh(new THREE.PlaneGeometry(width,height),brandMaterial);
+  banner.position.set(x,y,z);banner.rotation.y=rotation;scene.add(banner);
+  return banner;
+}
+// Repeated pitch-side boards and larger end-stand identity panels.
+for(const side of [-1,1]){
+  for(const x of [-20,-10,0,10,20])addBrandBanner(x,3.55,side*31.6,side<0?0:Math.PI,7.5,1.45);
+  for(const z of [-21,-7,7,21])addBrandBanner(side*22.4,3.55,z,side>0?-Math.PI/2:Math.PI/2,7.5,1.45);
+  addBrandBanner(0,9.1,side*43.25,side<0?0:Math.PI,17,3.6);
+}
+// Concrete tier fronts and continuous illuminated concourse bands give the
+// seating bowl depth instead of leaving the seats floating in open space.
+const concreteMat=mat(0x687887,.92),darkConcrete=mat(0x263747,.88);
+for(const side of [-1,1]){
+  for(let tier=0;tier<3;tier++){
+    const fascia=new THREE.Mesh(new THREE.BoxGeometry(54,.42,.82),tier===1?darkConcrete:concreteMat);
+    fascia.position.set(0,1.0+tier*2.25,side*(33.0+tier*1.55));scene.add(fascia);
+    const lightStrip=new THREE.Mesh(new THREE.BoxGeometry(53.5,.075,.9),new THREE.MeshBasicMaterial({color:tier===1?0x23c8ff:0x8deaff}));
+    lightStrip.position.set(0,1.24+tier*2.25,side*(32.96+tier*1.55));scene.add(lightStrip);
+  }
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(53,.055,.055),mat(0xd6e5ec,.38));
+  rail.position.set(0,7.35,side*42.7);scene.add(rail);
+}
+for(const side of [-1,1]){
+  for(let i=0;i<8;i++){
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(2.2,.16,.65),new THREE.MeshBasicMaterial({color:0xf4fbff}));
+    lamp.position.set(-21+i*6,15.5,side*42);scene.add(lamp);
+  }
+}
 const snowCount=3200;
 const snowGeometry=new THREE.BufferGeometry();
 const snowPositions=new Float32Array(snowCount*3);
