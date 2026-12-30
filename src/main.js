@@ -735,7 +735,9 @@ function updateFirstPersonFeet(dt){
       history.restPosition=cp.clone();history.floorReferenceY=cp.y;history.position.copy(cp);
       history.previousFootPosition.copy(cp);history.previousQuaternion.copy(cq);history.ready=false;
     }
-    const targetWorld=history.restPosition.clone().add(cp.clone().sub(history.restPosition).multiplyScalar(FOOTBALL_PHYSICS.footMovementScale));
+    // Preserve the controller's calibrated position exactly. Scaling controller delta
+    // made the virtual boot drift away from the tracked grip as it moved.
+    const targetWorld=history.restPosition.clone().add(cp.clone().sub(history.restPosition));
     targetWorld.y=Math.max(.015,targetWorld.y);
     const targetLocal=firstPersonFeet.worldToLocal(targetWorld.clone()),sgn=side===0?-1:1;
     targetLocal.x=THREE.MathUtils.clamp(targetLocal.x,sgn<0?-.88:.04,sgn<0?-.04:.88);
