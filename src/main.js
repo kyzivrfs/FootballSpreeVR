@@ -1328,8 +1328,19 @@ const runtimeErrorPanel=new THREE.Mesh(
 );
 runtimeErrorPanel.position.set(0,0,-1.55);
 runtimeErrorPanel.renderOrder=10000;
+runtimeErrorPanel.frustumCulled=false;
 runtimeErrorPanel.visible=false;
-camera.add(runtimeErrorPanel);
+// Put the diagnostics in the world scene rather than under the camera. In an
+// XR ArrayCamera render, camera children can otherwise be omitted from traversal.
+scene.add(runtimeErrorPanel);
+function placeRuntimePanel(){
+  const view=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
+  view.updateWorldMatrix(true,false);
+  const p=new THREE.Vector3(),q=new THREE.Quaternion();
+  view.getWorldPosition(p);view.getWorldQuaternion(q);
+  runtimeErrorPanel.position.copy(p).add(new THREE.Vector3(0,0,-1.55).applyQuaternion(q));
+  runtimeErrorPanel.quaternion.copy(q);
+}
 function showRuntimeError(error){
   const g=runtimeErrorContext;
   if(!g)return;
@@ -1353,20 +1364,38 @@ function showRuntimeError(error){
   g.fillText('Please report the error text shown above.',44,598);
   runtimeErrorTexture.needsUpdate=true;
   runtimeErrorPanel.visible=true;
+  try{placeRuntimePanel();}catch(panelError){console.error('Could not position VR error panel:',panelError);}
   console.error('FootballSpree animation loop stopped:',error);
 }
-let animationError=null;
+let animationError=null,vrDiagnosticUntil=0,vrDiagnosticFrames=0;
 renderer.setAnimationLoop(now=>{
   if(animationError){
-    try{renderer.render(scene,camera);}catch(renderError){console.error('Diagnostic render failed:',renderError);}
+    try{placeRuntimePanel();renderer.render(scene,camera);}catch(renderError){console.error('Diagnostic render failed:',renderError);}
     return;
   }
   try{
     animate(now);
+    if(renderer.xr.isPresenting&&now<vrDiagnosticUntil){
+      vrDiagnosticFrames++;
+      runtimeErrorContext.clearRect(0,0,1024,640);
+      runtimeErrorContext.fillStyle='#08251b';runtimeErrorContext.fillRect(0,0,1024,640);
+      runtimeErrorContext.strokeStyle='#65ffc0';runtimeErrorContext.lineWidth=12;runtimeErrorContext.strokeRect(8,8,1008,624);
+      runtimeErrorContext.fillStyle='#a4ffd2';runtimeErrorContext.font='bold 56px Arial';
+      runtimeErrorContext.fillText('VR RENDER LOOP RUNNING',44,112);
+      runtimeErrorContext.fillStyle='#ffffff';runtimeErrorContext.font='34px Arial';
+      runtimeErrorContext.fillText('If you can read this, the headset is',44,210);
+      runtimeErrorContext.fillText('receiving 3D frames from the game.',44,260);
+      runtimeErrorContext.fillText('Frames: '+vrDiagnosticFrames,44,340);
+      runtimeErrorContext.fillText('This test disappears after 8 seconds.',44,410);
+      runtimeErrorTexture.needsUpdate=true;
+      runtimeErrorPanel.visible=true;placeRuntimePanel();
+    }else if(!animationError&&runtimeErrorPanel.visible){
+      runtimeErrorPanel.visible=false;
+    }
   }catch(error){
     animationError=error;
     showRuntimeError(error);
-    try{renderer.render(scene,camera);}catch(renderError){console.error('Could not render the in-headset error panel:',renderError);}
+    try{placeRuntimePanel();renderer.render(scene,camera);}catch(renderError){console.error('Could not render the in-headset error panel:',renderError);}
   }
 });
 
@@ -1399,5 +1428,5 @@ else{
   });
 }
 addEventListener('keydown',event=>{if(event.code==='KeyD'){FOOTBALL_PHYSICS.debugCapsules=!FOOTBALL_PHYSICS.debugCapsules;updateFootDebugGeometry();}});
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{gameAudio.unlock();activeReferenceSpace=renderer.xr.getReferenceSpace();document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});renderer.xr.addEventListener('sessionstart',()=>{gameAudio.unlock();activeReferenceSpace=renderer.xr.getReferenceSpace();vrDiagnosticFrames=0;vrDiagnosticUntil=performance.now()+8000;runtimeErrorPanel.visible=true;document.querySelector('#launcher')?.classList.add('vr-entered');status.textContent='VR active — your controllers are your feet; touch the ball to kick. Left stick moves, right stick turns, Y opens menu.';});
 renderer.xr.addEventListener('sessionend',()=>{document.querySelector('#launcher')?.classList.remove('vr-entered');status.textContent='Stadium ready — press Enter VR to play.';});
