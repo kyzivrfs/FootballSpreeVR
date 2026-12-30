@@ -20,52 +20,28 @@ status.textContent='Building the pitch…';
 function makeGrassTexture(){
   const c=document.createElement('canvas');c.width=1024;c.height=1024;
   const g=c.getContext('2d');
-  g.fillStyle='#287f3b';g.fillRect(0,0,1024,1024);
-  // Mown grass bands remain visible between the snow drifts.
-  for(let i=0;i<8;i++){
-    g.fillStyle=i%2?'rgba(5,35,12,.08)':'rgba(190,255,190,.04)';
-    g.fillRect(i*128,0,128,1024);
+  // A continuous thin snow cover: grass remains visible through the surface,
+  // with no oversized white islands or hard-edged painted-looking patches.
+  g.fillStyle='#dce7e5';g.fillRect(0,0,1024,1024);
+  for(let y=0;y<1024;y+=4){
+    const shade=(Math.sin(y*.031)+Math.sin(y*.009)*.5)*.012;
+    g.fillStyle=shade>0?'rgba(255,255,255,.035)':'rgba(36,75,48,.025)';
+    g.fillRect(0,y,1024,2);
   }
-  function snowDrift(cx,cy,rx,ry){
-    const points=[],count=26,rotation=Math.random()*Math.PI*2;
-    for(let i=0;i<count;i++){
-      const a=rotation+i/count*Math.PI*2;
-      const wobble=.72+Math.random()*.48;
-      points.push([Math.cos(a)*rx*wobble,Math.sin(a)*ry*wobble]);
-    }
-    function paint(scale,fill){
-      g.beginPath();
-      points.forEach(([x,y],i)=>{
-        const px=cx+x*scale,py=cy+y*scale;
-        if(i===0)g.moveTo(px,py);else g.lineTo(px,py);
-      });
-      g.closePath();g.fillStyle=fill;g.fill();
-    }
-    // A blue-grey compressed edge makes the white patches read as snow, not paint.
-    paint(1.08,'rgba(145,176,187,.48)');
-    paint(.96,'rgba(221,234,235,.92)');
-    paint(.78,'rgba(246,250,249,.94)');
-    paint(.46,'rgba(255,255,255,.78)');
-    for(let i=0;i<22;i++){
-      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*.82;
-      const x=cx+Math.cos(a)*rx*r,y=cy+Math.sin(a)*ry*r;
-      g.fillStyle=Math.random()>.5?'rgba(255,255,255,.88)':'rgba(177,204,211,.42)';
-      g.beginPath();g.arc(x,y,.7+Math.random()*2.1,0,Math.PI*2);g.fill();
-    }
-  }
-  // Broad, broken-up drifts like wind-blown snow on a used football pitch.
-  for(let i=0;i<72;i++){
+  // Fine, irregular blades show through compacted snow.
+  for(let i=0;i<26000;i++){
     const x=Math.random()*1024,y=Math.random()*1024;
-    const rx=7+Math.random()*21+(Math.random()>.82?10:0);
-    const ry=5+Math.random()*15+(Math.random()>.86?7:0);
-    snowDrift(x,y,rx,ry);
+    const green=Math.random()>.48;
+    g.strokeStyle=green?'rgba(35,83,48,.18)':'rgba(255,255,255,.24)';
+    g.lineWidth=.45+Math.random()*.8;
+    g.beginPath();g.moveTo(x,y);g.lineTo(x+(Math.random()-.5)*3,y+1+Math.random()*4);g.stroke();
   }
-  // A fine frost dusting ties the larger drifts into the grass.
-  for(let i=0;i<2600;i++){
+  // Small wind-combed grains and shallow scuffs add surface detail without blotches.
+  for(let i=0;i<5200;i++){
     const x=Math.random()*1024,y=Math.random()*1024;
-    g.fillStyle=Math.random()>.62?'rgba(245,250,249,.22)':'rgba(7,36,17,.10)';
-    const size=.45+Math.random()*1.35;
-    g.fillRect(x,y,size,size);
+    const r=.35+Math.random()*1.25;
+    g.fillStyle=Math.random()>.55?'rgba(255,255,255,.52)':'rgba(105,139,143,.20)';
+    g.beginPath();g.ellipse(x,y,r,r*(.35+Math.random()*.35),-.18,0,Math.PI*2);g.fill();
   }
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,4);
