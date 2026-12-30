@@ -651,12 +651,13 @@ const firstPersonThighMaterial=mat(0x172b49,.78);
 const firstPersonShorts=new THREE.Mesh(new THREE.CylinderGeometry(.255,.27,.24,24),firstPersonShortsMaterial);
 firstPersonShorts.position.set(0,.72,0);
 firstPersonFeet.add(firstPersonShorts);
-for(const side of [-1,1]){
-  const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.25,7,14),firstPersonThighMaterial);
-  thigh.position.set(side*FOOTBALL_PHYSICS.hipHalfWidth,.505,-.005);
-  thigh.rotation.z=side*.035;
-  firstPersonFeet.add(thigh);
-}
+// Each thigh is repositioned and rotated every frame to meet its tracked lower leg.
+const firstPersonThighs=[-1,1].map(side=>{
+  const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.25,7,14),firstPersonThighMaterial);
+  mesh.userData.side=side;
+  firstPersonFeet.add(mesh);
+  return mesh;
+});
 const virtualFeet=[],importedPlayerLegMeshes=[];
 function createVirtualFoot(){
   const foot=new THREE.Group();
@@ -739,16 +740,19 @@ function updateFirstPersonFeet(dt){
     // made the virtual boot drift away from the tracked grip as it moved.
     const targetWorld=history.restPosition.clone().add(cp.clone().sub(history.restPosition));
     targetWorld.y=Math.max(.015,targetWorld.y);
-    const targetLocal=firstPersonFeet.worldToLocal(targetWorld.clone()),sgn=side===0?-1:1;
-    targetLocal.x=THREE.MathUtils.clamp(targetLocal.x,sgn<0?-.88:.04,sgn<0?-.04:.88);
-    targetLocal.z=THREE.MathUtils.clamp(targetLocal.z,-.95,.72);
-    const hip=firstPersonFeet.localToWorld(new THREE.Vector3(sgn*FOOTBALL_PHYSICS.hipHalfWidth,FOOTBALL_PHYSICS.hipHeight,0));
-    const ankle=firstPersonFeet.localToWorld(targetLocal.clone()),reach=ankle.clone().sub(hip);
-    if(reach.length()>FOOTBALL_PHYSICS.maxFootReach){
-      ankle.copy(hip).addScaledVector(reach.normalize(),FOOTBALL_PHYSICS.maxFootReach);
-      ankle.y=Math.max(.015,ankle.y);targetLocal.copy(firstPersonFeet.worldToLocal(ankle));
-    }
-    const targetQ=inverseRoot.clone().multiply(cq),alpha=1-Math.exp(-FOOTBALL_PHYSICS.footSmoothing*dt);
+    // The boot follows the tracked controller position directly: no lateral,
+    // forward or reach clamp that can visibly detach it from the controller.
+    const targetLocal=firstPersonFeet.worldToLocal(targetWorld.clone());
+    const sgn=side===0?-1:1;
+    const hipLocal=new THREE.Vector3(sgn*FOOTBALL_PHYSICS.hipHalfWidth,FOOTBALL_PHYSICS.hipHeight,0);
+    const ankleLocal=targetLocal.clone();
+    const kneeLocal=hipLocal.clone().lerp(ankleLocal,.52);
+    const thigh=firstPersonThighs[side];
+    const thighVector=kneeLocal.clone().sub(hipLocal);
+    thigh.position.copy(hipLocal).add(kneeLocal).multiplyScalar(.5);
+    thigh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),thighVector.clone().normalize());
+    thigh.scale.set(1,Math.max(.01,thighVector.length()/.46),1);
+    const targetQ=inverseRoot.clone().multiply(cq),alpha=1-Math.exp(FOOTBALL_PHYSICS.footSmoothing*dt);
     if(!history.ready){foot.position.copy(targetLocal);foot.quaternion.copy(targetQ);history.ready=true;}
     else{foot.position.lerp(targetLocal,alpha);foot.quaternion.slerp(targetQ,alpha);}
     foot.updateMatrixWorld(true);
