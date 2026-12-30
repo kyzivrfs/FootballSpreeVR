@@ -643,6 +643,20 @@ const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
 let locomotionAmount=0;
 const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
+// First-person upper legs and shorts bridge the gap between the hips and the
+// supplied lower-leg meshes. The source player asset has no upper-leg rig, so
+// these are lightweight kit proxies rather than pretending to be skinned bones.
+const firstPersonShortsMaterial=mat(0x172b49,.78);
+const firstPersonThighMaterial=mat(0x172b49,.78);
+const firstPersonShorts=new THREE.Mesh(new THREE.CylinderGeometry(.255,.27,.24,24),firstPersonShortsMaterial);
+firstPersonShorts.position.set(0,.72,0);
+firstPersonFeet.add(firstPersonShorts);
+for(const side of [-1,1]){
+  const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.25,7,14),firstPersonThighMaterial);
+  thigh.position.set(side*FOOTBALL_PHYSICS.hipHalfWidth,.505,-.005);
+  thigh.rotation.z=side*.035;
+  firstPersonFeet.add(thigh);
+}
 const virtualFeet=[],importedPlayerLegMeshes=[];
 function createVirtualFoot(){
   const foot=new THREE.Group();
