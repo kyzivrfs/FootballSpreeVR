@@ -913,7 +913,7 @@ function drawMenu(){
             :menuPage==='boots'
               ?['Black Boots','White Boots','Red Boots','Blue Boots','Gold Boots','Back']
               :menuPage==='settings'
-                ?['Shot Power: '+shotPower.toFixed(1)+'x','Spin Assist: '+(spinAssist?'ON':'OFF'),'Keeper Skill: '+['Easy','Normal','Hard'][keeperSkill],'Comfort Vignette: '+(comfortVignette?'ON':'OFF'),'Back']
+                ?['Shot Power: '+shotPower.toFixed(1)+'x','Spin Assist: '+(spinAssist?'ON':'OFF'),'Keeper Skill: '+['Easy','Normal','Hard'][keeperSkill],'Comfort Vignette: '+(comfortVignette?'ON':'OFF'),'Debug Foot Capsules: '+(FOOTBALL_PHYSICS.debugCapsules?'ON':'OFF'),'Back']
                 :['Football Spree','WebXR VR prototype','No body tracking mode','Back'];
   menuItems=[];
   const rowHeight=(menuPage==='main'||menuPage==='profile'||menuPage==='stats')?54:68;
@@ -1053,6 +1053,7 @@ function selectMenu(c){
   if(label.startsWith('Spin Assist'))spinAssist=!spinAssist;
   if(label.startsWith('Keeper Skill'))keeperSkill=(keeperSkill+1)%3;
   if(label.startsWith('Comfort Vignette'))comfortVignette=!comfortVignette;
+  if(label.startsWith('Debug Foot Capsules')){FOOTBALL_PHYSICS.debugCapsules=!FOOTBALL_PHYSICS.debugCapsules;updateFootDebugGeometry();}
   drawMenu();return;
  }
  if(menuPage==='stats'){if(label==='Back'){menuPage='main';drawMenu();return;}drawMenu();return;}
