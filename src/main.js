@@ -247,6 +247,113 @@ for(const side of [-1,1]){
     lamp.position.set(-21+i*6,15.5,side*42);scene.add(lamp);
   }
 }
+
+// FootballSpree home changing room and player tunnel.
+// The room sits behind the near stand and connects to the pitch through a lit tunnel.
+function buildFootballSpreeChangingRoom(){
+  const room=new THREE.Group();scene.add(room);
+  const roomZ=61;
+  const floorMat=mat(0x172634,.72),wallMat=mat(0x253746,.84),panelMat=mat(0x0a1b2c,.62);
+  const trimMat=mat(0x36c9ff,.38),seatMat=mat(0x0870b9,.5),lockerMat=mat(0x344b5c,.55);
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(16,.22,15),floorMat);
+  floor.position.set(0,.0,roomZ);floor.receiveShadow=true;room.add(floor);
+  // Rear and side walls; the front is left open to the player tunnel.
+  for(const [x,z,w,d] of [[0,68.4,16,.28],[-7.85,61, .28,15],[7.85,61,.28,15]]){
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(w,5.2,d),wallMat);
+    wall.position.set(x,2.6,z);room.add(wall);
+  }
+  const ceiling=new THREE.Mesh(new THREE.BoxGeometry(16,.24,15),panelMat);
+  ceiling.position.set(0,5.15,61);room.add(ceiling);
+  // Dark acoustic wall panels and continuous cyan architectural trim.
+  for(let i=0;i<8;i++){
+    const panel=new THREE.Mesh(new THREE.BoxGeometry(1.55,3.6,.12),panelMat);
+    panel.position.set(-6.2+i*1.77,2.65,68.18);room.add(panel);
+  }
+  const trim=new THREE.Mesh(new THREE.BoxGeometry(15.5,.09,.16),trimMat);
+  trim.position.set(0,4.82,68.18);room.add(trim);
+  // Central FootballSpree crest and room identity.
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(5.8,1.75),brandMaterial);
+  sign.position.set(0,3.95,68.0);room.add(sign);
+  // Individual lockers with vents, handles and name plates.
+  for(let side of [-1,1])for(let i=0;i<7;i++){
+    const x=side*(2.15+i*.78);
+    const locker=new THREE.Mesh(new THREE.BoxGeometry(.68,2.55,.48),lockerMat);
+    locker.position.set(x,1.48,66.9);room.add(locker);
+    const door=new THREE.Mesh(new THREE.BoxGeometry(.58,2.35,.035),mat(0x40596b,.58));
+    door.position.set(x,1.5,66.64);room.add(door);
+    const nameplate=new THREE.Mesh(new THREE.BoxGeometry(.42,.16,.035),trimMat);
+    nameplate.position.set(x,2.35,66.61);room.add(nameplate);
+    for(let v=0;v<4;v++){
+      const vent=new THREE.Mesh(new THREE.BoxGeometry(.28,.025,.025),mat(0x132635));
+      vent.position.set(x,2.02-v*.11,66.60);room.add(vent);
+    }
+    const handle=new THREE.Mesh(new THREE.BoxGeometry(.035,.22,.045),mat(0xc6d7e1,.3));
+    handle.position.set(x+.2,1.45,66.59);room.add(handle);
+  }
+  // Perimeter padded benches and blue seat cushions.
+  for(const side of [-1,1]){
+    const bench=new THREE.Mesh(new THREE.BoxGeometry(12,.18,.72),mat(0x263b4a));
+    bench.position.set(0,.62,side===-1?56.0:63.2);room.add(bench);
+    const cushion=new THREE.Mesh(new THREE.BoxGeometry(11.8,.16,.68),seatMat);
+    cushion.position.set(0,.79,side===-1?56.0:63.2);room.add(cushion);
+    for(let i=0;i<9;i++){
+      const support=new THREE.Mesh(new THREE.BoxGeometry(.12,.55,.12),mat(0x91a7b5));
+      support.position.set(-5.2+i*1.3,.31,side===-1?56.0:63.2);room.add(support);
+    }
+  }
+  // Kit display rails and hanging shirts, kept as stylised 3D kit silhouettes.
+  for(let i=0;i<5;i++){
+    const x=-4+i*2;
+    const rail=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.2,10),mat(0xb9cbd5,.3));
+    rail.rotation.z=Math.PI/2;rail.position.set(x,3.55,65.95);room.add(rail);
+    const shirt=new THREE.Mesh(new THREE.BoxGeometry(.58,.72,.12),mat(i%2?0xf1f6fb:0x0878c9,.55));
+    shirt.position.set(x,2.95,65.95);room.add(shirt);
+    const neck=new THREE.Mesh(new THREE.TorusGeometry(.105,.025,6,16),mat(0x172634));
+    neck.position.set(x,3.34,65.86);room.add(neck);
+  }
+  // Ceiling light panels and wall-mounted screens.
+  for(let i=0;i<4;i++){
+    const light=new THREE.Mesh(new THREE.BoxGeometry(2.8,.055,.55),new THREE.MeshBasicMaterial({color:0xe7f8ff}));
+    light.position.set(-5+i*3.33,4.98,60.8);room.add(light);
+  }
+  for(const side of [-1,1]){
+    const screen=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.25),new THREE.MeshBasicMaterial({color:0x061522}));
+    screen.position.set(side*7.68,3.25,60.5);screen.rotation.y=side<0?Math.PI/2:-Math.PI/2;room.add(screen);
+    const screenGlow=new THREE.Mesh(new THREE.PlaneGeometry(2.25,1.0),new THREE.MeshBasicMaterial({color:0x0b4770}));
+    screenGlow.position.set(side*7.64,3.25,60.5);screenGlow.rotation.y=side<0?Math.PI/2:-Math.PI/2;room.add(screenGlow);
+  }
+  // Tunnel corridor: open at the changing-room end and facing out toward the pitch.
+  const tunnel=new THREE.Group();scene.add(tunnel);
+  const tunnelFloor=new THREE.Mesh(new THREE.BoxGeometry(5.2,.16,19),mat(0x263744,.8));
+  tunnelFloor.position.set(0,-.02,45.2);tunnel.add(tunnelFloor);
+  for(const side of [-1,1]){
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(.22,3.7,19),wallMat);
+    wall.position.set(side*2.6,1.85,45.2);tunnel.add(wall);
+    for(let i=0;i<5;i++){
+      const rib=new THREE.Mesh(new THREE.BoxGeometry(.06,3.45,.12),trimMat);
+      rib.position.set(side*2.47,1.85,37.8+i*3.65);tunnel.add(rib);
+    }
+    const banner=new THREE.Mesh(new THREE.PlaneGeometry(3.0,.9),brandMaterial);
+    banner.position.set(side*2.47,2.75,44.2);banner.rotation.y=side<0?Math.PI/2:-Math.PI/2;tunnel.add(banner);
+  }
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(5.4,.22,19),panelMat);
+  roof.position.set(0,3.75,45.2);tunnel.add(roof);
+  for(let i=0;i<6;i++){
+    const light=new THREE.Mesh(new THREE.BoxGeometry(3.5,.07,.32),new THREE.MeshBasicMaterial({color:0xeafaff}));
+    light.position.set(0,3.61,36.8+i*3.25);tunnel.add(light);
+  }
+  const tunnelEnd=new THREE.Mesh(new THREE.PlaneGeometry(4.9,3.45),new THREE.MeshBasicMaterial({color:0x0a2639,transparent:true,opacity:.22,side:THREE.DoubleSide}));
+  tunnelEnd.position.set(0,1.78,35.7);tunnel.add(tunnelEnd);
+  const entranceSign=new THREE.Mesh(new THREE.PlaneGeometry(4.8,1.05),brandMaterial);
+  entranceSign.position.set(0,4.05,51.0);tunnel.add(entranceSign);
+  // Directional floor strips lead from the room toward the stadium.
+  for(const side of [-1,1]){
+    const strip=new THREE.Mesh(new THREE.BoxGeometry(.07,.025,18),trimMat);
+    strip.position.set(side*2.25,.08,45.2);tunnel.add(strip);
+  }
+}
+buildFootballSpreeChangingRoom();
+
 const snowCount=3200;
 const snowGeometry=new THREE.BufferGeometry();
 const snowPositions=new Float32Array(snowCount*3);
