@@ -800,14 +800,14 @@ function resolveFootBallContacts(dt){
     const hand=side===0?'left':'right',grip=footControllerBySide[hand]||footControllers[side],h=grip?controllerHistory.get(grip):null,foot=virtualFeet[side];
     if(!h?.ready||!foot.visible||h.cooldown>0)continue;
     let best=null,bestGap=Infinity;
-    for(const [la,lb,rad] of defs){
-      const a=foot.localToWorld(la.clone()),b=foot.localToWorld(lb.clone()),old=h.previousCapsules[defs.indexOf(defs.find(d=>d[0]===la))];
+    for(let capIndex=0;capIndex<defs.length;capIndex++){
+      const [la,lb,rad]=defs[capIndex],a=foot.localToWorld(la.clone()),b=foot.localToWorld(lb.clone()),old=h.previousCapsules[capIndex],capVelocity=h.capsules?.[capIndex]?.velocity??h.footVelocity;
       const prior=old??{a:a.clone().sub(h.footVelocity.clone().multiplyScalar(dt)),b:b.clone().sub(h.footVelocity.clone().multiplyScalar(dt))};
       let candidate=null,gap=Infinity;
       for(const alpha of [0,.5,1]){
         const sa=prior.a.clone().lerp(a,alpha),sb=prior.b.clone().lerp(b,alpha);
         const [fp,bp]=closestSegmentPair(sa,sb,ball.position,ball.position),dist=fp.distanceTo(bp)-rad;
-        if(dist<gap) {gap=dist;candidate=[fp,bp,rad];}
+        if(dist<gap) {gap=dist;candidate=[fp,bp,rad,capVelocity];}
       }
       if(gap<bestGap){bestGap=gap;best=candidate;}
     }
@@ -815,7 +815,7 @@ function resolveFootBallContacts(dt){
     if(h.contacting)continue;
     const contact=best[0],n=ball.position.clone().sub(contact);
     if(n.lengthSq()<1e-8)n.set(0,0,-1);n.normalize();
-    const vRel=h.footVelocity.clone().sub(ballVelocity),vn=vRel.dot(n);
+    const vRel=(best[3]??h.footVelocity).clone().sub(ballVelocity),vn=vRel.dot(n);
     if(vn<=0)continue;
     const restitution=h.footVelocity.length()<FOOTBALL_PHYSICS.closeControlSpeed?FOOTBALL_PHYSICS.closeControlRestitution:FOOTBALL_PHYSICS.footImpulseRestitution;
     const jn=(1+restitution)*vn/(1/FOOTBALL_PHYSICS.ballMass+1/1.5);
