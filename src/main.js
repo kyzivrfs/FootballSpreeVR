@@ -769,7 +769,7 @@ function updateFirstPersonFeet(dt){
         const prev=history.previousCapsules[i],cur=currentCapsules[i];
         cur.velocity=cur.a.clone().add(cur.b).multiplyScalar(.5).sub(prev.a.clone().add(prev.b).multiplyScalar(.5)).divideScalar(Math.max(dt,.0001));
       }
-    }else currentCapsules.forEach(c=>c.velocity.set(0,0,0));
+    }else currentCapsules.forEach(c=>{c.velocity=new THREE.Vector3();});
     history.previousCapsules=currentCapsules.map(c=>({a:c.a.clone(),b:c.b.clone()}));
     history.capsules=currentCapsules;
     history.velocity.copy(history.footVelocity);history.previousFootPosition.copy(fw);history.previousQuaternion.copy(foot.getWorldQuaternion(new THREE.Quaternion()));
