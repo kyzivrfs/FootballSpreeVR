@@ -1280,7 +1280,7 @@ function animate(now){
     }
   }
   if(trainingMode==='Timed Challenge'&&!challengeFinished){
-    timedChallengeRemaining=Math.max(0,timedChallengeRemaining-dt);
+    timedChallengeRemaining=Math.max(0,timedChallengeRemaining-frameDt);
     const shown=Math.ceil(timedChallengeRemaining);
     if(shown!==timedChallengeLastSecond){
       timedChallengeLastSecond=shown;
@@ -1294,7 +1294,7 @@ function animate(now){
     }
   }
   if(goalBanner.mesh.visible){
-    goalBanner.mesh.userData.timer=Math.max(0,(goalBanner.mesh.userData.timer||0)-dt);
+    goalBanner.mesh.userData.timer=Math.max(0,(goalBanner.mesh.userData.timer||0)-frameDt);
     goalBanner.mesh.visible=goalBanner.mesh.userData.timer>0;
     const cam=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
     const p=new THREE.Vector3(),q=new THREE.Quaternion();
@@ -1314,7 +1314,62 @@ function animate(now){
   }
   renderer.render(scene,camera);
 }
-renderer.setAnimationLoop(animate);
+
+// A visible in-headset diagnostic panel prevents render-loop exceptions from
+// silently appearing as a black screen.
+const runtimeErrorCanvas=document.createElement('canvas');
+runtimeErrorCanvas.width=1024;runtimeErrorCanvas.height=640;
+const runtimeErrorContext=runtimeErrorCanvas.getContext('2d');
+const runtimeErrorTexture=new THREE.CanvasTexture(runtimeErrorCanvas);
+runtimeErrorTexture.colorSpace=THREE.SRGBColorSpace;
+const runtimeErrorPanel=new THREE.Mesh(
+  new THREE.PlaneGeometry(1.25,.78),
+  new THREE.MeshBasicMaterial({map:runtimeErrorTexture,depthTest:false,depthWrite:false,toneMapped:false})
+);
+runtimeErrorPanel.position.set(0,0,-1.55);
+runtimeErrorPanel.renderOrder=10000;
+runtimeErrorPanel.visible=false;
+camera.add(runtimeErrorPanel);
+function showRuntimeError(error){
+  const g=runtimeErrorContext;
+  if(!g)return;
+  g.clearRect(0,0,1024,640);
+  g.fillStyle='#170b12';g.fillRect(0,0,1024,640);
+  g.strokeStyle='#ff657a';g.lineWidth=12;g.strokeRect(8,8,1008,624);
+  g.fillStyle='#ff8998';g.font='bold 54px Arial';g.fillText('FOOTBALL SPREE — GAME ERROR',42,84);
+  g.fillStyle='#ffffff';g.font='bold 34px Arial';
+  const details=(error?.stack||error?.message||String(error||'Unknown error')).split('\\n').slice(0,9);
+  let y=154;
+  for(const line of details){
+    let remaining=String(line);
+    while(remaining.length>54){
+      g.fillText(remaining.slice(0,54),44,y);remaining=remaining.slice(54);y+=48;
+      if(y>570)break;
+    }
+    if(y>570)break;
+    g.fillText(remaining,44,y);y+=48;
+  }
+  g.fillStyle='#ffc5cd';g.font='26px Arial';
+  g.fillText('Please report the error text shown above.',44,598);
+  runtimeErrorTexture.needsUpdate=true;
+  runtimeErrorPanel.visible=true;
+  console.error('FootballSpree animation loop stopped:',error);
+}
+let animationError=null;
+renderer.setAnimationLoop(now=>{
+  if(animationError){
+    try{renderer.render(scene,camera);}catch(renderError){console.error('Diagnostic render failed:',renderError);}
+    return;
+  }
+  try{
+    animate(now);
+  }catch(error){
+    animationError=error;
+    showRuntimeError(error);
+    try{renderer.render(scene,camera);}catch(renderError){console.error('Could not render the in-headset error panel:',renderError);}
+  }
+});
+
 const enterVRButton=document.createElement('button');
 enterVRButton.type='button';
 enterVRButton.textContent='ENTER VR';
