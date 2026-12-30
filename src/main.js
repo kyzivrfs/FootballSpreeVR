@@ -1444,12 +1444,17 @@ else{
     let session=null;
     try{
       session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
-      // XRSession.enabledFeatures is an array (FrozenArray), not a Set.
-      // Calling .has() here throws after the headset enters VR but before
-      // Three.js receives the session, leaving the headset with a black view.
-      const enabledFeatures=Array.from(session.enabledFeatures||[]);
-      const referenceSpaceType=enabledFeatures.includes('local-floor')?'local-floor':'local';
+      // Determine the usable reference space by requesting it directly.
+      // This avoids relying on browser-specific enabledFeatures collection types.
+      let referenceSpaceType='local';
+      try{
+        await session.requestReferenceSpace('local-floor');
+        referenceSpaceType='local-floor';
+      }catch(referenceSpaceError){
+        console.warn('local-floor unavailable; using local reference space:',referenceSpaceError);
+      }
       renderer.xr.setReferenceSpaceType(referenceSpaceType);
+      status.textContent='VR session ready — attaching 3D renderer ('+referenceSpaceType+')…';
       await renderer.xr.setSession(session);
       session.addEventListener('end',()=>{enterVRButton.disabled=false;enterVRButton.textContent='ENTER VR';},{once:true});
     }catch(e){
