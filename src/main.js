@@ -637,7 +637,7 @@ createEmbeddedModel('keeper',THREE).then(model=>{
   status.textContent='Your goalkeeper model could not load: '+error.message;
 });
 const savedSettings=playerProfile.settings??{};
-let keeperDive=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=Math.max(0,Math.min(4,Number(savedSettings.bootStyle)||0)),shotPower=Math.max(.5,Math.min(2.5,Number(savedSettings.shotPower)||1)),spinAssist=savedSettings.spinAssist!==false,comfortVignette=savedSettings.comfortVignette!==false,keeperSkill=Math.max(0,Math.min(2,Number(savedSettings.keeperSkill??1))),turnMode=0;
+let keeperDive=0,keeperCatch=0,keeperDiveSide=1,keeperHitCooldown=0,bootStyle=Math.max(0,Math.min(4,Number(savedSettings.bootStyle)||0)),shotPower=Math.max(.5,Math.min(2.5,Number(savedSettings.shotPower)||1)),spinAssist=savedSettings.spinAssist!==false,comfortVignette=savedSettings.comfortVignette!==false,keeperSkill=Math.max(0,Math.min(2,Number(savedSettings.keeperSkill??1))),turnMode=0;
 function saveGameSettings(){playerProfile.settings={bootStyle,shotPower,spinAssist,comfortVignette,keeperSkill};savePlayerProfile(playerProfile);}
 const bootColors=[0x171717,0xf4f4f4,0xe32636,0x25b9ff,0xf2d12c];
 const boots=new THREE.Group();avatar.add(boots);for(const x of [-.185,.185]){const b=new THREE.Mesh(new THREE.BoxGeometry(.205,.12,.36),mat(bootColors[bootStyle],.48));b.position.set(x,.085,-.075);b.castShadow=true;boots.add(b);const sole=new THREE.Mesh(new THREE.BoxGeometry(.21,.025,.365),mat(0x292e38,.8));sole.position.set(x,.025,-.075);boots.add(sole);}
@@ -1216,18 +1216,20 @@ function updateBall(dt){
 function updateKeeper(dt,previousBallPosition){
   const keeperZ=keeper.position.z;
   if(keeperHitCooldown>0)keeperHitCooldown=Math.max(0,keeperHitCooldown-dt);
-  let targetX=ball.position.x*.35;
+  // Stay centred while the ball is not an immediate threat; track a shot only
+  // when it is travelling towards the goal and will reach the keeper soon.
+  let targetX=0;
   if(ballVelocity.z<-.25){
     const eta=(keeperZ-ball.position.z)/ballVelocity.z;
     if(eta>=0&&eta<2.2)targetX=ball.position.x+ballVelocity.x*eta;
   }
-  targetX=THREE.MathUtils.clamp(targetX,-3.0,3.0);
+  targetX=THREE.MathUtils.clamp(targetX,-2.8,2.8);
   const previousKeeperX=keeper.position.x;
   keeper.position.x=THREE.MathUtils.damp(keeper.position.x,targetX,2.7+keeperSkill*1.6,dt);
   const keeperLateralSpeed=(keeper.position.x-previousKeeperX)/Math.max(dt,.001);
   keeper.userData.animationClock=(keeper.userData.animationClock||0)+dt;
   const idlePhase=keeper.userData.animationClock;
-  keeper.position.y=Math.sin(idlePhase*2.1)*.018+(keeperDive>0?Math.sin(keeperDive/.4*Math.PI)*.05:0);
+  keeper.position.y=Math.sin(idlePhase*2.1)*.018+(keeperDive>0?Math.sin(keeperDive/.46*Math.PI)*.055:0);
   keeper.rotation.y=THREE.MathUtils.damp(keeper.rotation.y,THREE.MathUtils.clamp(-keeperLateralSpeed*.045,-.2,.2),5,dt);
 
   if(keeperHitCooldown<=0&&ballVelocity.z<-.12){
@@ -1259,19 +1261,24 @@ function updateKeeper(dt,previousBallPosition){
       ballVelocity.z=Math.max(.65,Math.abs(ballVelocity.z));
       ballVelocity.y=Math.max(.42,ballVelocity.y);
       ballSpin.multiplyScalar(.22);ballVelocity.clampLength(0,12);
-      keeperHitCooldown=.34;keeperDive=.4;
+      keeperHitCooldown=.34;keeperDive=.46;
+      keeperCatch=impactPoint.y>1.12?.46:0;
       keeperDiveSide=Math.sign(normal.x)||1;
       matchStats.keeperSaves++;matchStats.onTarget++;addCareerStats({saves:1,onTarget:1});scoreboardStatus='KEEPER SAVE';refreshScoreboard();gameAudio.save();
       goalBanner.show('SAVED!', 'THE KEEPER GETS THERE');
     }
   }
   if(keeperDive>0){
-    const diveAmount=Math.sin((keeperDive/.4)*Math.PI);
-    keeper.rotation.z=diveAmount*keeperDiveSide*.52;
-    keeper.scale.set(1+diveAmount*.075,1-diveAmount*.045,1);
-    keeperDive-=dt;
+    const diveAmount=Math.sin(THREE.MathUtils.clamp(keeperDive/.46,0,1)*Math.PI);
+    keeper.rotation.z=diveAmount*keeperDiveSide*.78;
+    // Lean into a high save to sell the glove-catching pose, then recover.
+    keeper.rotation.x=THREE.MathUtils.damp(keeper.rotation.x,keeperCatch>0?-.22*diveAmount:0,12,dt);
+    keeper.scale.set(1+diveAmount*.09,1-diveAmount*.055,1);
+    keeperDive=Math.max(0,keeperDive-dt);
+    if(keeperCatch>0)keeperCatch=Math.max(0,keeperCatch-dt);
   }else{
     keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,0,8,dt);
+    keeper.rotation.x=THREE.MathUtils.damp(keeper.rotation.x,0,8,dt);
     keeper.scale.lerp(new THREE.Vector3(1,1,1),1-Math.exp(-9*dt));
   }
 }
