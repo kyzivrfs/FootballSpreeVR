@@ -707,8 +707,15 @@ createEmbeddedModel('player',THREE).then(model=>{
     foot.updateMatrixWorld(true);
     const bounds=new THREE.Box3().setFromObject(foot);
     if(!bounds.isEmpty()){
+      // The embedded lower-leg geometry was authored in player space. Rebase the
+      // whole side as one unit so its ankle/boot is centred on the tracked grip,
+      // instead of carrying the original avatar's forward/back offset into VR.
+      const centre=bounds.getCenter(new THREE.Vector3());
       const soleCorrection=-bounds.min.y;
-      foot.children.forEach(mesh=>{mesh.position.y+=soleCorrection;});
+      foot.children.forEach(mesh=>{
+        mesh.position.y+=soleCorrection;
+        mesh.position.z-=centre.z;
+      });
       foot.userData.solePlane=0;
     }
   });
@@ -836,13 +843,18 @@ function resolveFootBallContacts(dt){
     if(h.contacting)continue;
     const contact=best[0],n=ball.position.clone().sub(contact);
     if(n.lengthSq()<1e-8)n.set(0,0,-1);n.normalize();
-    const vRel=(best[3]??h.footVelocity).clone().sub(ballVelocity),vn=vRel.dot(n);
-    if(vn<=0)continue;
-    const restitution=h.footVelocity.length()<FOOTBALL_PHYSICS.closeControlSpeed?FOOTBALL_PHYSICS.closeControlRestitution:FOOTBALL_PHYSICS.footImpulseRestitution;
-    const jn=(1+restitution)*vn/(1/FOOTBALL_PHYSICS.ballMass+1/1.5);
-    const tangent=vRel.clone().addScaledVector(n,-vn),slip=tangent.length();
+    // Relative velocity is ball minus foot. This handles both a swinging
+    // foot striking a still ball and a moving ball hitting a planted boot.
+    const footVelocity=best[3]??h.footVelocity;
+    const relativeVelocity=ballVelocity.clone().sub(footVelocity);
+    const normalSpeed=relativeVelocity.dot(n);
+    if(normalSpeed>=0)continue;
+    const restitution=relativeVelocity.length()<FOOTBALL_PHYSICS.closeControlSpeed
+      ?FOOTBALL_PHYSICS.closeControlRestitution:FOOTBALL_PHYSICS.footImpulseRestitution;
+    const jn=-(1+restitution)*normalSpeed/(1/FOOTBALL_PHYSICS.ballMass+1/1.5);
+    const tangent=relativeVelocity.clone().addScaledVector(n,-normalSpeed),slip=tangent.length();
     const jtSize=Math.min(FOOTBALL_PHYSICS.tangentialImpulseLimit*jn,FOOTBALL_PHYSICS.footFriction*.43*slip);
-    const jt=slip>1e-6?tangent.multiplyScalar(jtSize/slip):new THREE.Vector3();
+    const jt=slip>1e-6?tangent.multiplyScalar(-jtSize/slip):new THREE.Vector3();
     const impulse=n.clone().multiplyScalar(jn).add(jt);
     ballVelocity.addScaledVector(impulse,1/FOOTBALL_PHYSICS.ballMass);
     const inertia=(2/3)*FOOTBALL_PHYSICS.ballMass*FOOTBALL_PHYSICS.ballRadius**2;
@@ -1164,10 +1176,19 @@ function resolveBallGroundContact(dt){
   if(vn<0){
     const e=ballVelocity.length()<FOOTBALL_PHYSICS.closeControlSpeed?FOOTBALL_PHYSICS.closeControlRestitution:FOOTBALL_PHYSICS.ballRestitution;
     const jn=-(1+e)*vn;ballVelocity.y+=jn;
-    const slip=new THREE.Vector3(ballVelocity.x,0,ballVelocity.z).add(new THREE.Vector3().crossVectors(ballSpin,normal).multiplyScalar(r));
-    const maxJ=FOOTBALL_PHYSICS.groundFriction*jn,mag=slip.length(),jt=mag>1e-6?slip.multiplyScalar(-Math.min(maxJ,.43*mag)/mag):new THREE.Vector3();
+    const I=(2/3)*FOOTBALL_PHYSICS.ballMass*r*r;
+    // Velocity at the ground contact point (lever arm points down).
+    const lever=normal.clone().multiplyScalar(-r);
+    const slip=new THREE.Vector3(ballVelocity.x,0,ballVelocity.z).add(new THREE.Vector3().crossVectors(ballSpin,lever));
+    const mag=slip.length();
+    // Include the support impulse from gravity so a rolling ball has friction
+    // even when it is not currently bouncing.
+    const supportImpulse=FOOTBALL_PHYSICS.ballMass*FOOTBALL_PHYSICS.gravity*dt;
+    const effectiveMass=1/FOOTBALL_PHYSICS.ballMass+r*r/I;
+    const desiredImpulse=mag>1e-6?mag/effectiveMass:0;
+    const jt=mag>1e-6?slip.multiplyScalar(-Math.min(FOOTBALL_PHYSICS.groundFriction*supportImpulse,desiredImpulse)/mag):new THREE.Vector3();
     ballVelocity.addScaledVector(jt,1/FOOTBALL_PHYSICS.ballMass);
-    const I=(2/3)*FOOTBALL_PHYSICS.ballMass*r*r;ballSpin.add(new THREE.Vector3().crossVectors(normal.clone().multiplyScalar(r),jt).multiplyScalar(1/I));
+    ballSpin.add(new THREE.Vector3().crossVectors(lever,jt).multiplyScalar(1/I));
   }
   const speed=Math.hypot(ballVelocity.x,ballVelocity.z);
   if(speed>.001){
