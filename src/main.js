@@ -648,12 +648,15 @@ const firstPersonFeet=new THREE.Group();scene.add(firstPersonFeet);
 // these are lightweight kit proxies rather than pretending to be skinned bones.
 const firstPersonShortsMaterial=mat(0x172b49,.78);
 const firstPersonThighMaterial=mat(0x172b49,.78);
-const firstPersonShorts=new THREE.Mesh(new THREE.CylinderGeometry(.255,.27,.24,24),firstPersonShortsMaterial);
-firstPersonShorts.position.set(0,.72,0);
-firstPersonFeet.add(firstPersonShorts);
-// Each thigh is repositioned and rotated every frame to meet its tracked lower leg.
+// A compact pelvis replaces the oversized waist cylinder. From the headset
+// viewpoint the old cylinder read as one enormous round blob across the screen.
+const firstPersonPelvis=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),firstPersonShortsMaterial);
+firstPersonPelvis.position.set(0,.735,0);
+firstPersonPelvis.scale.set(.185,.105,.135);
+firstPersonFeet.add(firstPersonPelvis);
+// Slim, tapered upper-leg shapes follow the calculated hip-to-knee segment.
 const firstPersonThighs=[-1,1].map(side=>{
-  const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.25,7,14),firstPersonThighMaterial);
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.072,.092,.5,14,1),firstPersonThighMaterial);
   mesh.userData.side=side;
   firstPersonFeet.add(mesh);
   return mesh;
@@ -758,7 +761,7 @@ function updateFirstPersonFeet(dt){
     const thighVector=kneeLocal.clone().sub(hipLocal);
     thigh.position.copy(hipLocal).add(kneeLocal).multiplyScalar(.5);
     thigh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),thighVector.clone().normalize());
-    thigh.scale.set(1,Math.max(.01,thighVector.length()/.46),1);
+    thigh.scale.set(1,Math.max(.01,thighVector.length()/.5),1);
     const targetQ=inverseRoot.clone().multiply(cq),alpha=1-Math.exp(FOOTBALL_PHYSICS.footSmoothing*dt);
     if(!history.ready){foot.position.copy(targetLocal);foot.quaternion.copy(targetQ);history.ready=true;}
     else{foot.position.lerp(targetLocal,alpha);foot.quaternion.slerp(targetQ,alpha);}
