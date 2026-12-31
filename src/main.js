@@ -20,28 +20,24 @@ status.textContent='Building the pitch…';
 function makeGrassTexture(){
   const c=document.createElement('canvas');c.width=1024;c.height=1024;
   const g=c.getContext('2d');
-  // A continuous thin snow cover: grass remains visible through the surface,
-  // with no oversized white islands or hard-edged painted-looking patches.
-  g.fillStyle='#dce7e5';g.fillRect(0,0,1024,1024);
+  // Dense natural turf base: layered greens, fine blade strokes and restrained
+  // frost flecks preserve the winter look without turning the pitch white.
+  g.fillStyle='#285d35';g.fillRect(0,0,1024,1024);
+  for(let i=0;i<24000;i++){
+    const x=Math.random()*1024,y=Math.random()*1024;
+    const shade=Math.random();
+    g.fillStyle=shade<.34?'rgba(10,38,22,.20)':shade<.68?'rgba(95,143,65,.22)':'rgba(166,190,105,.13)';
+    g.fillRect(x,y,1+Math.random()*3,2+Math.random()*8);
+  }
   for(let y=0;y<1024;y+=4){
-    const shade=(Math.sin(y*.031)+Math.sin(y*.009)*.5)*.012;
-    g.fillStyle=shade>0?'rgba(255,255,255,.035)':'rgba(36,75,48,.025)';
-    g.fillRect(0,y,1024,2);
+    g.fillStyle=(Math.sin(y*.031)+Math.sin(y*.009)*.5)>0?'rgba(255,255,255,.025)':'rgba(0,0,0,.035)';
+    g.fillRect(0,y,1024,1);
   }
-  // Fine, irregular blades show through compacted snow.
-  for(let i=0;i<26000;i++){
-    const x=Math.random()*1024,y=Math.random()*1024;
-    const green=Math.random()>.48;
-    g.strokeStyle=green?'rgba(35,83,48,.18)':'rgba(255,255,255,.24)';
-    g.lineWidth=.45+Math.random()*.8;
-    g.beginPath();g.moveTo(x,y);g.lineTo(x+(Math.random()-.5)*3,y+1+Math.random()*4);g.stroke();
-  }
-  // Small wind-combed grains and shallow scuffs add surface detail without blotches.
-  for(let i=0;i<5200;i++){
-    const x=Math.random()*1024,y=Math.random()*1024;
-    const r=.35+Math.random()*1.25;
-    g.fillStyle=Math.random()>.55?'rgba(255,255,255,.52)':'rgba(105,139,143,.20)';
-    g.beginPath();g.ellipse(x,y,r,r*(.35+Math.random()*.35),-.18,0,Math.PI*2);g.fill();
+  // Fine frost grains and occasional tiny scuffs, never large white islands.
+  for(let i=0;i<4200;i++){
+    const x=Math.random()*1024,y=Math.random()*1024,r=.25+Math.random()*.8;
+    g.fillStyle=Math.random()>.38?'rgba(235,246,239,.30)':'rgba(183,211,197,.14)';
+    g.beginPath();g.ellipse(x,y,r,r*.55,-.18,0,Math.PI*2);g.fill();
   }
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,4);
@@ -172,6 +168,62 @@ function buildStadiumSeats(){
   seats.instanceMatrix.needsUpdate=true;if(seats.instanceColor)seats.instanceColor.needsUpdate=true;scene.add(seats);
 }
 buildStadiumSeats();
+
+// Instanced animated supporters. Each fan has a torso, head and two waving
+// arms; transforms are updated as a single compact crowd animation each frame.
+const fanCrowd=[];
+function buildAnimatedFans(){
+  const count=300;
+  const bodyGeo=new THREE.CapsuleGeometry(.115,.30,3,6);
+  const headGeo=new THREE.SphereGeometry(.105,8,6);
+  const armGeo=new THREE.CylinderGeometry(.035,.045,.31,6);
+  const body=new THREE.InstancedMesh(bodyGeo,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}),count);
+  const head=new THREE.InstancedMesh(headGeo,mat(0xc98e69),count);
+  const leftArm=new THREE.InstancedMesh(armGeo,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9}),count);
+  const rightArm=new THREE.InstancedMesh(armGeo,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9}),count);
+  body.frustumCulled=false;head.frustumCulled=false;leftArm.frustumCulled=false;rightArm.frustumCulled=false;
+  const palette=[0x0875c9,0xe8edf2,0xe5b323,0xc52c42,0x172b43,0x2e8b57];
+  const dummy=new THREE.Object3D();
+  for(let i=0;i<count;i++){
+    let x,y,z,rotation;
+    if(i<216){
+      const side=i%2===0?-1:1,row=Math.floor(i/18)%12,col=Math.floor(i/2)%9;
+      x=-22+col*5.45+(Math.random()-.5)*.7;
+      y=1.42+row*.36;
+      z=side*(33.8+row*.56);
+      rotation=side<0?0:Math.PI;
+    }else{
+      const k=i-216,side=k%2===0?-1:1,row=Math.floor(k/2)%12;
+      x=side*(24.7+row*.55);
+      y=1.45+(row%8)*.36;
+      z=-25+((Math.floor(k/24)*12)+(k%12))*4.1;
+      rotation=side>0?-Math.PI/2:Math.PI/2;
+    }
+    const colour=palette[Math.floor(Math.random()*palette.length)];
+    dummy.position.set(x,y,z);dummy.rotation.set(0,rotation,0);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);body.setColorAt(i,new THREE.Color(colour));
+    dummy.position.set(x,y+.29,z);dummy.rotation.set(0,rotation,0);dummy.updateMatrix();head.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(x-.16,y+.08,z);dummy.rotation.set(0,rotation,Math.PI*.28);dummy.updateMatrix();leftArm.setMatrixAt(i,dummy.matrix);leftArm.setColorAt(i,new THREE.Color(colour));
+    dummy.position.set(x+.16,y+.08,z);dummy.rotation.set(0,rotation,-Math.PI*.28);dummy.updateMatrix();rightArm.setMatrixAt(i,dummy.matrix);rightArm.setColorAt(i,new THREE.Color(colour));
+    fanCrowd.push({x,y,z,rotation,phase:Math.random()*Math.PI*2,energy:.45+Math.random()*.55});
+  }
+  scene.add(body,head,leftArm,rightArm);
+  fanCrowd.meshes={body,head,leftArm,rightArm};
+}
+function updateAnimatedFans(time){
+  const meshes=fanCrowd.meshes;if(!meshes)return;
+  const d=new THREE.Object3D();
+  for(let i=0;i<fanCrowd.length;i++){
+    const f=fanCrowd[i],wave=Math.sin(time*.0018+f.phase),cheer=Math.max(0,Math.sin(time*.0011+f.phase*1.7));
+    const bob=Math.abs(wave)*.045*f.energy;
+    d.position.set(f.x,f.y+bob,f.z);d.rotation.set(0,f.rotation,0);d.updateMatrix();meshes.body.setMatrixAt(i,d.matrix);
+    d.position.set(f.x,f.y+.29+bob,f.z);d.updateMatrix();meshes.head.setMatrixAt(i,d.matrix);
+    const raise=cheer*1.05;
+    d.position.set(f.x-.16,f.y+.08+bob,f.z);d.rotation.set(0,f.rotation,Math.PI*.28-raise);d.updateMatrix();meshes.leftArm.setMatrixAt(i,d.matrix);
+    d.position.set(f.x+.16,f.y+.08+bob,f.z);d.rotation.set(0,f.rotation,-Math.PI*.28+raise);d.updateMatrix();meshes.rightArm.setMatrixAt(i,d.matrix);
+  }
+  for(const mesh of Object.values(meshes))mesh.instanceMatrix.needsUpdate=true;
+}
+buildAnimatedFans();
 
 // Stadium architecture, concourse fascia and FootballSpree branded advertising.
 function makeBrandTexture(){
@@ -1315,7 +1367,7 @@ function updateKeeper(dt,previousBallPosition){
 let last=performance.now(),physicsAccumulator=0;
 function animate(now){
   const frameDt=Math.min((now-last)/1000,.05);last=now;
-  pollGamepads(frameDt);updateFirstPersonFeet(frameDt);updateSnowfall(frameDt,now);updateGoalNets(frameDt);
+  pollGamepads(frameDt);updateFirstPersonFeet(frameDt);updateSnowfall(frameDt,now);updateGoalNets(frameDt);updateAnimatedFans(now);
   physicsAccumulator=Math.min(physicsAccumulator+frameDt,FOOTBALL_PHYSICS.fixedStep*8);
   while(physicsAccumulator>=FOOTBALL_PHYSICS.fixedStep){
     const dt=FOOTBALL_PHYSICS.fixedStep;
