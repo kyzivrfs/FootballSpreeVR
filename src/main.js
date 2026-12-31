@@ -748,14 +748,20 @@ function updateFirstPersonFeet(dt){
     }
     // Preserve the controller's calibrated position exactly. Scaling controller delta
     // made the virtual boot drift away from the tracked grip as it moved.
-    const targetWorld=history.restPosition.clone().add(cp.clone().sub(history.restPosition));
-    targetWorld.y=Math.max(.015,targetWorld.y);
-    // The boot follows the tracked controller position directly: no lateral,
-    // forward or reach clamp that can visibly detach it from the controller.
+    const controllerWorld=cp.clone();
+    // In VR football setups the controller is held at the top of the boot,
+    // around the start of the sock. The rendered boot therefore hangs below
+    // the controller instead of placing the controller at floor level.
+    const SOCK_TOP_OFFSET=.22;
+    const targetWorld=controllerWorld.clone();
+    targetWorld.y=Math.max(.015,controllerWorld.y-SOCK_TOP_OFFSET);
+    // Keep horizontal tracking exact; only lower the rendered foot origin so
+    // the boot sole can reach the pitch while the controller stays at sock-top.
     const targetLocal=firstPersonFeet.worldToLocal(targetWorld.clone());
+    const controllerLocal=firstPersonFeet.worldToLocal(controllerWorld.clone());
     const sgn=side===0?-1:1;
     const hipLocal=new THREE.Vector3(sgn*FOOTBALL_PHYSICS.hipHalfWidth,FOOTBALL_PHYSICS.hipHeight,0);
-    const ankleLocal=targetLocal.clone();
+    const ankleLocal=controllerLocal.clone();
     const kneeLocal=hipLocal.clone().lerp(ankleLocal,.52);
     const thigh=firstPersonThighs[side];
     const thighVector=kneeLocal.clone().sub(hipLocal);
