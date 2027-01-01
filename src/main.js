@@ -705,11 +705,13 @@ const firstPersonThighMaterial=mat(0x172b49,.78);
 const firstPersonPelvis=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),firstPersonShortsMaterial);
 firstPersonPelvis.position.set(0,.735,0);
 firstPersonPelvis.scale.set(.185,.105,.135);
+firstPersonPelvis.frustumCulled=false;
 firstPersonFeet.add(firstPersonPelvis);
 // Slim, tapered upper-leg shapes follow the calculated hip-to-knee segment.
 const firstPersonThighs=[-1,1].map(side=>{
   const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.072,.092,.5,14,1),firstPersonThighMaterial);
   mesh.userData.side=side;
+  mesh.frustumCulled=false;
   firstPersonFeet.add(mesh);
   return mesh;
 });
@@ -717,6 +719,7 @@ const virtualFeet=[],importedPlayerLegMeshes=[];
 function createVirtualFoot(){
   const foot=new THREE.Group();
   foot.visible=false;
+  foot.frustumCulled=false;
   firstPersonFeet.add(foot);
   return foot;
 }
@@ -816,10 +819,18 @@ function updateFirstPersonFeet(dt){
     const ankleLocal=controllerLocal.clone();
     const kneeLocal=hipLocal.clone().lerp(ankleLocal,.52);
     const thigh=firstPersonThighs[side];
+    // Clamp the upper-leg length. Previously it was derived directly from the
+    // full hip-to-controller distance, so distant foot movements stretched it.
+    const hipToAnkle=ankleLocal.clone().sub(hipLocal);
+    const hipDistance=hipToAnkle.length();
+    const upperLegLength=THREE.MathUtils.clamp(hipDistance*.52,.18,.46);
+    const legDirection=hipDistance>1e-5?hipToAnkle.normalize():new THREE.Vector3(0,-1,0);
+    kneeLocal.copy(hipLocal).addScaledVector(legDirection,upperLegLength);
+    kneeLocal.z-=.055;
     const thighVector=kneeLocal.clone().sub(hipLocal);
     thigh.position.copy(hipLocal).add(kneeLocal).multiplyScalar(.5);
     thigh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),thighVector.clone().normalize());
-    thigh.scale.set(1,Math.max(.01,thighVector.length()/.5),1);
+    thigh.scale.set(1,thighVector.length()/.5,1);
     const targetQ=inverseRoot.clone().multiply(cq),alpha=1-Math.exp(FOOTBALL_PHYSICS.footSmoothing*dt);
     if(!history.ready){foot.position.copy(targetLocal);foot.quaternion.copy(targetQ);history.ready=true;}
     else{foot.position.lerp(targetLocal,alpha);foot.quaternion.slerp(targetQ,alpha);}
